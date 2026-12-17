@@ -84,9 +84,11 @@ int main(int argc, char* argv[]) {
     REX_PS4_TRACE("main: main loop left (%d)", result);
 
     app->InvokeOnDestroy();
+    REX_PS4_TRACE("main: app destroyed");
   }
   rex::FlushLogging();
   std::fflush(nullptr);
+  REX_PS4_TRACE("main: exit (%d)", result);
   // Leaves through the system: other threads (guest, GPU, audio) may still be alive.
   std::_Exit(result);
 }

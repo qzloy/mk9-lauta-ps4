@@ -90,7 +90,10 @@ Its log, `boot-trace.log` and `crash.log` go to `/data/rexps4smoke`.
 
 3. **The `.pkg`:** `tools/ps4/make-pkg.sh out/ps4/mk9_eboot/eboot.bin`. It writes to `out/ps4-pkg`, with title ID
    `MKLT00001`; `PS4_TITLE_ID`, `PS4_TITLE`, `PS4_VERSION` and `PS4_LABEL` change those. The icon and background
-   come from `app/icon.jpg`. The package is a plain homebrew title (SMW's `SFO_STYLE=plain`: PAID
+   come from `app/icon.jpg`, or from your own picture: `PS4_ICON=~/Pictures/my-icon.jpg tools/ps4/make-pkg.sh ...`
+   (any size or shape: the middle square becomes the 512x512 icon). `PS4_BACKGROUND` sets the 1920x1080 picture
+   shown while the app is selected (default: the icon's picture; a square or portrait one is shown whole on a
+   blurred, darkened copy of itself). The package is a plain homebrew title (SMW's `SFO_STYLE=plain`: PAID
    `0x3800000000000035`, which gives the eboot the larger direct-memory budget).
 4. **On the console (FTP):**
    - `/data/mk9-lauta/game_root/`: your extracted disc, with `default.xex` (without `$SystemUpdate`).

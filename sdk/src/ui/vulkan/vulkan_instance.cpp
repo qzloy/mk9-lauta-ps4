@@ -103,9 +103,9 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
 #elif REX_PLATFORM_PS4
   // mk9-lauta (2026-12-17): RADV is inside the eboot too, behind the VideoOut WSI (ps4_vk_wsi.cpp).
   ifn.vkGetInstanceProcAddr = ps4::GetVulkanInstanceProcAddr();
-  ifn.vkDestroyInstance =
-      PFN_vkDestroyInstance(ifn.vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkDestroyInstance"));
-  loader_loaded = ifn.vkDestroyInstance != nullptr;
+  // vkDestroyInstance is not a global command: RADV (as the spec has it) gives it only for an instance. Looked up
+  // again below, once the instance exists; null until then (the destructor checks).
+  loader_loaded = ifn.vkGetInstanceProcAddr != nullptr;
 #else
   loader_loaded = vulkan_instance->loader_.Load(platform::lib_names::kVulkanLoader);
   if (!loader_loaded) {
@@ -430,6 +430,12 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
 
   // Load instance functions.
 
+#if REX_PLATFORM_PS4
+  ifn.vkDestroyInstance =
+      PFN_vkDestroyInstance(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, "vkDestroyInstance"));
+  functions_loaded &= ifn.vkDestroyInstance != nullptr;
+#endif
+
 #define XE_UI_VULKAN_FUNCTION(name)                                                            \
   functions_loaded &=                                                                          \
       (ifn.name = PFN_##name(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #name))) != \
@@ -583,7 +589,9 @@ VulkanInstance::~VulkanInstance() {
       functions_.vkDestroyDebugUtilsMessengerEXT(instance_, debug_utils_messenger_, nullptr);
     }
 
-    functions_.vkDestroyInstance(instance_, nullptr);
+    if (functions_.vkDestroyInstance) {
+      functions_.vkDestroyInstance(instance_, nullptr);
+    }
   }
 
   loader_.Close();

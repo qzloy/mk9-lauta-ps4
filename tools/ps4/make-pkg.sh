@@ -7,6 +7,10 @@
 #   PS4_TITLE     default "Mortal Kombat Komplete Edition (mk9-lauta)"
 #   PS4_VERSION   default 01.00 (XX.YY)
 #   PS4_LABEL     default MK9LAUTAPS4 (content label, 16 characters at most, A-Z and 0-9)
+#   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG, WebP...; any size and shape: the
+#                 middle square is cropped and scaled to 512x512)
+#   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
+#                 scaled to 1920x1080; a square picture is shown whole, centred on a dark ground made from it)
 #
 # Packs the eboot with the port's own icon (app/icon.jpg: original art, no game artwork) through SMW's make-pkg.sh
 # (PkgTool, create-gp4), with the plain homebrew identity SMW's Vulkan eboot runs under (4.5 GiB of direct memory).
@@ -26,24 +30,48 @@ TITLE_ID="${PS4_TITLE_ID:-MKLT00001}"
 TITLE="${PS4_TITLE:-Mortal Kombat Komplete Edition (mk9-lauta)}"
 VERSION="${PS4_VERSION:-01.00}"
 LABEL="${PS4_LABEL:-MK9LAUTAPS4}"
+ICON="$(readlink -m "${PS4_ICON:-$REPO/app/icon.jpg}")"
+BACKGROUND="$(readlink -m "${PS4_BACKGROUND:-$ICON}")"
 [ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
+[ -f "$ICON" ] || { echo "missing icon picture $ICON" >&2; exit 1; }
+[ -f "$BACKGROUND" ] || { echo "missing background picture $BACKGROUND" >&2; exit 1; }
 
 mkdir -p "$OUT"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/sce_sys"
 cp "$EBOOT" "$STAGE/eboot.bin"
-# icon0.png 512x512 and pic1.png 1920x1080 (the background while the app is selected), from the port's icon.
-python3 - "$REPO/app/icon.jpg" "$STAGE/sce_sys" <<'PY'
+# icon0.png 512x512 and pic1.png 1920x1080 (the background while the app is selected).
+python3 - "$ICON" "$BACKGROUND" "$STAGE/sce_sys" <<'PY'
 import sys
-from PIL import Image
-src, out = sys.argv[1], sys.argv[2]
-icon = Image.open(src).convert("RGB")
-icon.resize((512, 512), Image.LANCZOS).save(f"{out}/icon0.png")
-bg = Image.new("RGB", (1920, 1080), (10, 5, 6))
-big = icon.resize((720, 720), Image.LANCZOS)
-bg.paste(big, ((1920 - 720) // 2, (1080 - 720) // 2))
-bg.save(f"{out}/pic1.png")
+from PIL import Image, ImageFilter, ImageOps
+icon_src, bg_src, out = sys.argv[1:4]
+
+def crop_to(im, ratio):  # the middle of the picture at width/height = ratio
+    w, h = im.size
+    if w / h > ratio:
+        nw = round(h * ratio)
+        return im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    nh = round(w / ratio)
+    return im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+
+def load(path):
+    return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+
+icon = crop_to(load(icon_src), 1.0).resize((512, 512), Image.LANCZOS)
+icon.save(f"{out}/icon0.png")
+
+bg = load(bg_src)
+if bg.width / bg.height >= 1.5:  # wide enough: fill the screen
+    pic = crop_to(bg, 16 / 9).resize((1920, 1080), Image.LANCZOS)
+else:  # square or tall: shown whole, on a blurred, darkened fill of itself
+    pic = crop_to(bg, 16 / 9).resize((1920, 1080), Image.LANCZOS).filter(ImageFilter.GaussianBlur(40))
+    pic = Image.eval(pic, lambda v: v * 35 // 100)
+    whole = bg.copy()
+    whole.thumbnail((1000, 1000), Image.LANCZOS)
+    pic.paste(whole, ((1920 - whole.width) // 2, (1080 - whole.height) // 2))
+pic.save(f"{out}/pic1.png")
+print(f"icon {icon_src} -> icon0.png 512x512, background {bg_src} -> pic1.png 1920x1080")
 PY
 
 # PkgTool's pkg_build crashes ("Sequence contains no elements") on empty folders.
