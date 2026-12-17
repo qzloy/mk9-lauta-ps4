@@ -14,6 +14,7 @@
 #include <string>
 
 #include <orbis/Sysmodule.h>
+#include <orbis/SystemService.h>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -89,6 +90,11 @@ int main(int argc, char* argv[]) {
   rex::FlushLogging();
   std::fflush(nullptr);
   REX_PS4_TRACE("main: exit (%d)", result);
+  // An app that ends its own process is a crash to the system (CE-34878-0 on the home screen, even with exit code
+  // 0): the system closes it when asked, as homebrew does with LoadExec of "exit".
+  const char* no_arguments[] = {nullptr};
+  const int32_t exec_result = sceSystemServiceLoadExec("exit", no_arguments);
+  REX_PS4_TRACE("main: LoadExec(exit) returned 0x%x, leaving by _Exit", unsigned(exec_result));
   // Leaves through the system: other threads (guest, GPU, audio) may still be alive.
   std::_Exit(result);
 }
