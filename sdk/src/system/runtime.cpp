@@ -40,7 +40,7 @@ REXCVAR_DEFINE_STRING(metadata_root, "", "Runtime", "Override metadata path");
 // pack turns thousands of them into one.
 REXCVAR_DEFINE_BOOL(asset_pack, true, "Runtime",
                     "Mount the game data from <game_data_root>.nxpack/.nxidx (the asset cache) when they exist");
-#if REX_PLATFORM_SWITCH
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
 #define REX_ASSET_PACK_BUILD_DEFAULT true
 #else
 #define REX_ASSET_PACK_BUILD_DEFAULT false

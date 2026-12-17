@@ -389,6 +389,9 @@ if(REXGLUE_USE_VULKAN)
         # glslang picks its OS layer from WIN32/UNIX, and a devkitA64 build is
         # neither. The Unix one runs on libnx's pthreads (compiled and checked).
         set(UNIX 1)
+    elseif(REXGLUE_PLATFORM_PS4)
+        # mk9-lauta (2026-12-17): the PS4 toolchain is CMake's "Generic" system too; its pthreads are FreeBSD's.
+        set(UNIX 1)
     endif()
     add_subdirectory(glslang)
     if(REXGLUE_PLATFORM_SWITCH)

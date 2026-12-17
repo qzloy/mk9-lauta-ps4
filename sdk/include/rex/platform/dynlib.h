@@ -53,7 +53,7 @@ inline constexpr const char* kVulkanLoader = "vulkan-1.dll";
 inline constexpr const char* kRenderDoc = "renderdoc.dll";
 inline constexpr const char* kSpirvToolsSdkPath = "Bin/SPIRV-Tools-shared.dll";
 
-#elif REX_PLATFORM_SWITCH
+#elif REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
 
 // There is no dynamic loading on Switch: everything is linked statically.
 inline constexpr const char* kVulkanLoader = "";

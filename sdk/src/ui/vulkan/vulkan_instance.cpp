@@ -39,6 +39,13 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyInstance(VkInstance instance,
 }
 #endif  // REX_PLATFORM_SWITCH
 
+#if REX_PLATFORM_PS4
+namespace rex::ui::ps4 {
+// RADV (Crema's PS4 port) linked into the eboot, with the VideoOut surface and swapchain added (ps4_vk_wsi.cpp).
+PFN_vkGetInstanceProcAddr GetVulkanInstanceProcAddr();
+}  // namespace rex::ui::ps4
+#endif
+
 namespace rex {
 namespace ui {
 namespace vulkan {
@@ -93,6 +100,12 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
   ifn.vkGetInstanceProcAddr = &::vkGetInstanceProcAddr;
   ifn.vkDestroyInstance = &::vkDestroyInstance;
   loader_loaded = true;
+#elif REX_PLATFORM_PS4
+  // mk9-lauta (2026-12-17): RADV is inside the eboot too, behind the VideoOut WSI (ps4_vk_wsi.cpp).
+  ifn.vkGetInstanceProcAddr = ps4::GetVulkanInstanceProcAddr();
+  ifn.vkDestroyInstance =
+      PFN_vkDestroyInstance(ifn.vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkDestroyInstance"));
+  loader_loaded = ifn.vkDestroyInstance != nullptr;
 #else
   loader_loaded = vulkan_instance->loader_.Load(platform::lib_names::kVulkanLoader);
   if (!loader_loaded) {
@@ -101,13 +114,13 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
   }
 #endif
 
-#if !REX_PLATFORM_SWITCH
+#if !REX_PLATFORM_SWITCH && !REX_PLATFORM_PS4
 #define XE_VULKAN_LOAD_LOADER_FUNCTION(name) \
   functions_loaded &= (ifn.name = vulkan_instance->loader_.GetSymbol<PFN_##name>(#name)) != nullptr;
   XE_VULKAN_LOAD_LOADER_FUNCTION(vkGetInstanceProcAddr);
   XE_VULKAN_LOAD_LOADER_FUNCTION(vkDestroyInstance);
 #undef XE_VULKAN_LOAD_LOADER_FUNCTION
-#endif  // !REX_PLATFORM_SWITCH
+#endif  // !REX_PLATFORM_SWITCH && !REX_PLATFORM_PS4
   if (!functions_loaded) {
     REXLOG_ERROR("Failed to get Vulkan loader function pointers");
     return nullptr;
@@ -190,6 +203,11 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     // #63.
     requested_extensions.emplace("VK_NN_vi_surface",
                                  &vulkan_instance->extensions_.ext_NN_vi_surface);
+#endif
+#if REX_PLATFORM_PS4
+    // #257.
+    requested_extensions.emplace("VK_EXT_headless_surface",
+                                 &vulkan_instance->extensions_.ext_EXT_headless_surface);
 #endif
   }
 
@@ -467,6 +485,11 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
 #ifdef VK_USE_PLATFORM_VI_NN
   if (vulkan_instance->extensions_.ext_NN_vi_surface) {
 #include <rex/ui/vulkan/functions/instance_nn_vi_surface.inc>
+  }
+#endif
+#if REX_PLATFORM_PS4
+  if (vulkan_instance->extensions_.ext_EXT_headless_surface) {
+#include <rex/ui/vulkan/functions/instance_ext_headless_surface.inc>
   }
 #endif
   if (vulkan_instance->extensions_.ext_KHR_surface) {

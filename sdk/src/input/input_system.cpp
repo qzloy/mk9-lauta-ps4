@@ -28,6 +28,8 @@
 #include <rex/input/nop/nop_input_driver.h>
 #if REX_PLATFORM_SWITCH
 #include <rex/input/switch/switch_input_driver.h>
+#elif REX_PLATFORM_PS4
+#include <rex/input/ps4/ps4_input_driver.h>
 #else
 #include <rex/input/sdl/sdl_input_driver.h>
 #endif
@@ -38,6 +40,9 @@
 #if REX_PLATFORM_SWITCH
 REXCVAR_DEFINE_STRING(input_backend, "switch", "Input", "Input backend: switch")
     .allowed({"switch"});
+#elif REX_PLATFORM_PS4
+REXCVAR_DEFINE_STRING(input_backend, "ps4", "Input", "Input backend: ps4")
+    .allowed({"ps4"});
 #else
 REXCVAR_DEFINE_STRING(input_backend, "sdl", "Input", "Input backend: sdl, xinput")
     .allowed({"sdl", "xinput"});
@@ -564,6 +569,13 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
       auto switch_driver = std::make_unique<nx::SwitchInputDriver>(nullptr, 0);
       if (switch_driver->Setup() == X_STATUS_SUCCESS) {
         input->AddDriver(std::move(switch_driver));
+      }
+    }
+#elif REX_PLATFORM_PS4
+    if (REXCVAR_GET(input_backend) == "ps4") {
+      auto ps4_driver = std::make_unique<ps4::PS4InputDriver>(nullptr, 0);
+      if (ps4_driver->Setup() == X_STATUS_SUCCESS) {
+        input->AddDriver(std::move(ps4_driver));
       }
     }
 #else

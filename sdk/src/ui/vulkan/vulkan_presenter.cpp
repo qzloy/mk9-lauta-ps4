@@ -46,6 +46,9 @@
 #if REX_PLATFORM_MAC
 #include <rex/ui/surface_mac.h>
 #endif
+#if REX_PLATFORM_PS4
+#include <rex/ui/surface_ps4.h>
+#endif
 #if REX_PLATFORM_SWITCH
 #include <rex/ui/surface_switch.h>
 // Only the NWindow header: switch.h drags typedefs (Thread, Mutex, Event) that
@@ -763,6 +766,11 @@ Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
     type_flags |= Surface::kTypeFlag_ViNWindow;
   }
 #endif
+#if REX_PLATFORM_PS4
+  if (instance_extensions.ext_EXT_headless_surface) {
+    type_flags |= Surface::kTypeFlag_PS4VideoOut;
+  }
+#endif
   return type_flags;
 }
 
@@ -1193,6 +1201,17 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
         surface_create_info.flags = 0;
         surface_create_info.window = vi_surface.window();
         vulkan_surface_create_result = ifn.vkCreateViSurfaceNN(
+            instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
+      } break;
+#endif
+#if REX_PLATFORM_PS4
+      case Surface::kTypeIndex_PS4VideoOut: {
+        // mk9-lauta (2026-12-17): a headless surface; its swapchain flips VideoOut buffers (ps4_vk_wsi.cpp).
+        VkHeadlessSurfaceCreateInfoEXT surface_create_info;
+        surface_create_info.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
+        surface_create_info.pNext = nullptr;
+        surface_create_info.flags = 0;
+        vulkan_surface_create_result = ifn.vkCreateHeadlessSurfaceEXT(
             instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
       } break;
 #endif
@@ -1648,8 +1667,9 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
     // specification violation).
     surface_formats.clear();
   }
-#if REX_PLATFORM_ANDROID || REX_PLATFORM_SWITCH
-  // Android and the Switch NWindow use R8G8B8A8 (NVK lists it first there).
+#if REX_PLATFORM_ANDROID || REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
+  // Android and the Switch NWindow use R8G8B8A8 (NVK lists it first there). The PS4's VideoOut buffers are
+  // A8B8G8R8, R8G8B8A8 in memory: the only format its WSI offers (mk9-lauta, 2026-12-17).
   static const VkFormat kFormat8888Primary = VK_FORMAT_R8G8B8A8_UNORM;
   static const VkFormat kFormat8888Secondary = VK_FORMAT_B8G8R8A8_UNORM;
 #else

@@ -36,7 +36,8 @@ elseif(REXGLUE_PLATFORM_PS4)
         windowed_app_context_sdl.cpp)
     list(APPEND REXUI_CORE_SOURCES
         window_ps4.cpp
-        windowed_app_context_ps4.cpp)
+        windowed_app_context_ps4.cpp
+        vulkan/ps4_vk_wsi.cpp)
 endif()
 
 # Optional overlay dialogs

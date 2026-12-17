@@ -154,6 +154,19 @@ std::filesystem::path GetExecutablePath() {
     return std::filesystem::path(dir && *dir ? dir : "/data/local/tmp") / "mk9";
   }();
   return path;
+#elif REX_PLATFORM_PS4
+  // mk9-lauta (2026-12-17): the eboot sits in the read-only /app0 and the PS4 has no /proc. A folder under /data
+  // (writable, reachable over FTP) takes the executable folder's place: settings, logs, caches and the game's files.
+  // The app names it with REX_PS4_DATA_DIR (default /data/rexglue); "eboot.bin" stands for the executable in it.
+#ifndef REX_PS4_DATA_DIR
+#define REX_PS4_DATA_DIR "/data/rexglue"
+#endif
+  static const std::filesystem::path path = [] {
+    std::error_code ec;
+    std::filesystem::create_directories(REX_PS4_DATA_DIR, ec);
+    return std::filesystem::path(REX_PS4_DATA_DIR) / "eboot.bin";
+  }();
+  return path;
 #else
   char buff[FILENAME_MAX] = "";
   readlink("/proc/self/exe", buff, FILENAME_MAX);
@@ -174,7 +187,7 @@ std::filesystem::path GetUserFolder() {
   // to the NRO, as in the portable PC version.
   auto exe_dir = GetExecutableFolder();
   return exe_dir.empty() ? std::filesystem::path("/switch") : exe_dir;
-#elif REX_PLATFORM_ANDROID
+#elif REX_PLATFORM_ANDROID || REX_PLATFORM_PS4
   // No HOME nor passwd entry worth using in an app process: the data goes next to the settings (GetExecutablePath).
   return GetExecutableFolder();
 #else

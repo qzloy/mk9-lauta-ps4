@@ -30,6 +30,8 @@
 #include <rex/audio/audio_system.h>
 #if REX_PLATFORM_SWITCH
 #include <rex/audio/switch/switch_audio_system.h>
+#elif REX_PLATFORM_PS4
+#include <rex/audio/ps4/ps4_audio_system.h>
 #else
 #include <rex/audio/sdl/sdl_audio_system.h>
 #endif
@@ -360,6 +362,8 @@ bool ReXApp::SetupPresentation() {
   config_.gpu_plugin = REXCVAR_GET(gpu_plugin);
 #if REX_PLATFORM_SWITCH
   config_.audio_factory = REX_AUDIO_BACKEND(rex::audio::nx::SwitchAudioSystem);
+#elif REX_PLATFORM_PS4
+  config_.audio_factory = REX_AUDIO_BACKEND(rex::audio::ps4::PS4AudioSystem);
 #else
   config_.audio_factory = REX_AUDIO_BACKEND(rex::audio::sdl::SDLAudioSystem);
 #endif

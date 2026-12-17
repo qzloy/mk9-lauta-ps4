@@ -473,6 +473,20 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
       return;
     }
   }
+#if REX_PLATFORM_PS4
+  // mk9-lauta (2026-12-17): no handler took it, so it is a real crash. Returning would run the faulting instruction
+  // again forever: hand it to the handler that was there before (SMW's crash logger, which writes crash.log and ends
+  // the process), or to the system's default action.
+  const struct sigaction* original = signal_number == SIGILL    ? &original_sigill_handler_
+                                     : signal_number == SIGSEGV ? &original_sigsegv_handler_
+                                                                : &original_sigbus_handler_;
+  if ((original->sa_flags & SA_SIGINFO) && original->sa_sigaction) {
+    original->sa_sigaction(signal_number, signal_info, signal_context);
+  } else if (original->sa_handler != SIG_DFL && original->sa_handler != SIG_IGN && original->sa_handler) {
+    original->sa_handler(signal_number);
+  }
+  signal(signal_number, SIG_DFL);
+#endif
 }
 
 void ExceptionHandler::Install(Handler fn, void* data) {

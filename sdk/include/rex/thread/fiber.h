@@ -18,7 +18,8 @@
 // ucontext_t but has no getcontext/makecontext/swapcontext (mk9-lauta, 2026-12-15).
 #if REX_PLATFORM_SWITCH || (REX_PLATFORM_ANDROID && defined(__aarch64__))
 #define REX_FIBER_ASM_AARCH64 1
-#elif REX_PLATFORM_ANDROID && defined(__x86_64__)
+#elif (REX_PLATFORM_ANDROID || REX_PLATFORM_PS4) && defined(__x86_64__)
+// The PS4 too: OpenOrbis musl has no getcontext/makecontext/swapcontext.
 #define REX_FIBER_ASM_X86_64 1
 #endif
 

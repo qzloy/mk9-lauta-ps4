@@ -38,6 +38,8 @@ class Surface {
     kTypeIndex_CAMetalLayer,
     // Nintendo Switch — the libnx NWindow (VK_NN_vi_surface).
     kTypeIndex_ViNWindow,
+    // PS4 — VideoOut, through a headless surface (VK_EXT_headless_surface). mk9-lauta (2026-12-17).
+    kTypeIndex_PS4VideoOut,
   };
   using TypeFlags = uint32_t;
   enum : TypeFlags {
@@ -47,6 +49,7 @@ class Surface {
     kTypeFlag_Win32Hwnd = TypeFlags(1) << kTypeIndex_Win32Hwnd,
     kTypeFlag_CAMetalLayer = TypeFlags(1) << kTypeIndex_CAMetalLayer,
     kTypeFlag_ViNWindow = TypeFlags(1) << kTypeIndex_ViNWindow,
+    kTypeFlag_PS4VideoOut = TypeFlags(1) << kTypeIndex_PS4VideoOut,
   };
 
   Surface(const Surface& surface) = delete;

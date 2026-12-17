@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# mk9-lauta (2026-12-17): PS4 fake-PKG from an eboot.bin (docs/ps4/building.md).
+#
+#   tools/ps4/make-pkg.sh <eboot.bin> [out-dir]
+#
+#   PS4_TITLE_ID  default MKLT00001 (smoke test: use another, e.g. RXSM00001, so both can be installed)
+#   PS4_TITLE     default "Mortal Kombat Komplete Edition (mk9-lauta)"
+#   PS4_VERSION   default 01.00 (XX.YY)
+#   PS4_LABEL     default MK9LAUTAPS4 (content label, 16 characters at most, A-Z and 0-9)
+#
+# Packs the eboot with the port's own icon (app/icon.jpg: original art, no game artwork) through SMW's make-pkg.sh
+# (PkgTool, create-gp4), with the plain homebrew identity SMW's Vulkan eboot runs under (4.5 GiB of direct memory).
+# The game's files are NOT in the package: they go to the console's /data/mk9-lauta over FTP (docs/ps4/building.md).
+#
+# The eboot of the game holds code recompiled from YOUR copy of the game: the package is for your own console. Never
+# share it.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+: "${OPENORBIS:?. ~/ps4tc/env.sh first}"
+: "${PS4_SMW:?. ~/ps4tc/env.sh first (PS4_SMW: a checkout of github.com/iHaiDeeZ/SMW)}"
+
+EBOOT="$(readlink -f "${1:?usage: make-pkg.sh <eboot.bin> [out-dir]}")"
+OUT="$(readlink -m "${2:-$REPO/out/ps4-pkg}")"
+TITLE_ID="${PS4_TITLE_ID:-MKLT00001}"
+TITLE="${PS4_TITLE:-Mortal Kombat Komplete Edition (mk9-lauta)}"
+VERSION="${PS4_VERSION:-01.00}"
+LABEL="${PS4_LABEL:-MK9LAUTAPS4}"
+[ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
+
+mkdir -p "$OUT"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/sce_sys"
+cp "$EBOOT" "$STAGE/eboot.bin"
+# icon0.png 512x512 and pic1.png 1920x1080 (the background while the app is selected), from the port's icon.
+python3 - "$REPO/app/icon.jpg" "$STAGE/sce_sys" <<'PY'
+import sys
+from PIL import Image
+src, out = sys.argv[1], sys.argv[2]
+icon = Image.open(src).convert("RGB")
+icon.resize((512, 512), Image.LANCZOS).save(f"{out}/icon0.png")
+bg = Image.new("RGB", (1920, 1080), (10, 5, 6))
+big = icon.resize((720, 720), Image.LANCZOS)
+bg.paste(big, ((1920 - 720) // 2, (1080 - 720) // 2))
+bg.save(f"{out}/pic1.png")
+PY
+
+# PkgTool's pkg_build crashes ("Sequence contains no elements") on empty folders.
+find "$STAGE" -type d -empty -delete
+SFO_STYLE=plain NO_RIGHT_SPRX=1 DOLPHIN_PS4_MODULES_DIR=/nonexistent PS4_BUILD_ROOT="${PS4_BUILD_ROOT:-/nonexistent}" \
+    bash "$PS4_SMW/scripts/make-pkg.sh" "$STAGE" "$TITLE_ID" "$TITLE" "$VERSION" "$LABEL" "$OUT" | tail -1

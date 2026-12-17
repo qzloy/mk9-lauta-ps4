@@ -1,67 +1,47 @@
 # mk9-lauta (2026-12-17): PS4 toolchain (docs/ps4/building.md).
 #
-# PacBrew's OpenOrbis (CRT, musl C library, libkernel and Sce* stubs, link.x, create-fself, PkgTool) with clang 21 and
-# libc++ 21 instead of its clang 12, as SMW does (github.com/iHaiDeeZ/SMW, toolchain/ps4-love-modern.cmake): the SDK
-# is C++23. The sysroot is SMW's PS4 SDK (libc++ 21, the libc overlay with FreeBSD values for musl's headers, zlib,
-# zstd, ...) and Crema's RADV (Mesa's Vulkan driver for the PS4 GPU) sits in its build/mesa.
+# SMW's PS4 toolchain (github.com/iHaiDeeZ/SMW, MIT), used as it is from a checkout of it: PacBrew's OpenOrbis (CRT,
+# musl C library, libkernel and Sce* stubs, create-fself, PkgTool) with clang 21 and libc++ 21 (toolchain/
+# ps4-smw.cmake), plus the eboot set-up that was worked out on consoles (toolchain/ps4-love-style.cmake: the linker
+# script that keeps prioritised constructors and per-symbol data sections, the malloc family on its own heap,
+# pthread_once/mmap/clock_gettime/pthread_create fixes, crt1 with the malloc replacement table, ps4_link_mesa,
+# ps4_add_eboot). The sysroot (libc++ 21, the libc overlay, zlib, ...) and Crema's RADV come from SMW's PS4 SDK.
 #
-#   cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=tools/ps4/cmake/ps4-mk9.cmake \
-#         -DOPENORBIS=<pacbrew>/opt/pacbrew/ps4/openorbis -DPS4_SDK=<smw-ps4-sdk> -DPS4_LLVM=<LLVM 21 prefix> ...
-foreach(_v OPENORBIS PS4_SDK PS4_LLVM)
+#   . ~/ps4tc/env.sh    # OPENORBIS, PS4_SDK, PS4_SYSROOT, PS4_SMW and clang-21 & co. on PATH
+#   cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=tools/ps4/cmake/ps4-mk9.cmake ...
+foreach(_v OPENORBIS PS4_SDK PS4_SMW)
     if(NOT DEFINED ${_v} AND DEFINED ENV{${_v}})
         set(${_v} $ENV{${_v}})
     endif()
+    if(NOT DEFINED ${_v})
+        message(FATAL_ERROR "PS4: ${_v} is not set (docs/ps4/building.md; . ~/ps4tc/env.sh)")
+    endif()
 endforeach()
-if(NOT DEFINED OPENORBIS)
-    set(OPENORBIS /opt/pacbrew/ps4/openorbis)
-endif()
-if(NOT DEFINED PS4_SDK)
-    set(PS4_SDK $ENV{HOME}/smw-ps4-sdk)
+if(NOT EXISTS "${PS4_SMW}/toolchain/ps4-smw.cmake")
+    message(FATAL_ERROR "PS4: PS4_SMW ('${PS4_SMW}') is not a checkout of github.com/iHaiDeeZ/SMW")
 endif()
 set(ENV{OPENORBIS} ${OPENORBIS})
 set(ENV{OO_PS4_TOOLCHAIN} ${OPENORBIS})
-include(${OPENORBIS}/cmake/ps4.cmake)
+set(ENV{PS4_SYSROOT} ${PS4_SDK}/sysroot)
 
-set(PS4_SYSROOT ${PS4_SDK}/sysroot)
-set(PS4_MESA_BUILD ${PS4_SDK}/build/mesa)
+include(${PS4_SMW}/toolchain/ps4-smw.cmake)
+
 set(REXGLUE_PLATFORM_PS4 ON CACHE BOOL "" FORCE)
-set(CMAKE_TRY_COMPILE_PLATFORM_VARIABLES OPENORBIS PS4_SDK PS4_LLVM)
-
-if(DEFINED PS4_LLVM)
-    set(_hint HINTS ${PS4_LLVM}/bin NO_DEFAULT_PATH)
-endif()
-find_program(PS4_CLANG NAMES clang-21 clang ${_hint} REQUIRED)
-find_program(PS4_CLANGXX NAMES clang++-21 clang++ ${_hint} REQUIRED)
-set(CMAKE_C_COMPILER ${PS4_CLANG} CACHE PATH "" FORCE)
-set(CMAKE_CXX_COMPILER ${PS4_CLANGXX} CACHE PATH "" FORCE)
-set(CMAKE_ASM_COMPILER ${PS4_CLANG} CACHE PATH "" FORCE)
-if(DEFINED PS4_LLVM)
-    set(CMAKE_AR ${PS4_LLVM}/bin/llvm-ar CACHE PATH "" FORCE)
-    set(CMAKE_RANLIB ${PS4_LLVM}/bin/llvm-ranlib CACHE PATH "" FORCE)
-    set(CMAKE_LINKER ${PS4_LLVM}/bin/ld.lld CACHE PATH "" FORCE)
-endif()
+set(PS4_MESA_BUILD ${PS4_SDK}/build/mesa CACHE PATH "Mesa PS4 build directory (Crema's RADV)")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PS4_SDK PS4_SMW)
 
 # Jaguar cores (btver2): SSE4.2, AVX, F16C, BMI1; no AVX2 nor FMA. No FMA contraction: the guest's PowerPC rounds
-# each multiply and add on its own where the recompiled code asks for it.
-set(_ps4_flags
-  "-target x86_64-pc-freebsd12-elf -march=btver2 -ffp-contract=off \
-   -D_GNU_SOURCE -D__PS4__ -D__OPENORBIS__ -D__ORBIS__ -DPS4 -D__BSD_VISIBLE -D_BSD_SOURCE \
-   -fPIC -funwind-tables \
-   -isysroot ${OPENORBIS} -isystem ${PS4_SYSROOT}/libc-overlay -isystem ${OPENORBIS}/include \
-   -I${PS4_SYSROOT}/include")
-set(CMAKE_ASM_FLAGS_INIT "${_ps4_flags}")
-set(CMAKE_C_FLAGS_INIT "${_ps4_flags}")
-set(CMAKE_CXX_FLAGS_INIT "-nostdinc++ -isystem ${PS4_SYSROOT}/include/c++/v1 ${_ps4_flags}")
+# each multiply and add on its own where the recompiled code asks for it. ps4-love-style.cmake adds -march=btver2 with
+# add_compile_options; it is also here so the third-party libraries configured before it get it.
+foreach(_lang C CXX ASM)
+    string(APPEND CMAKE_${_lang}_FLAGS_INIT " -march=btver2 -ffp-contract=off -I${PS4_SDK}/sysroot/include")
+endforeach()
 
-# ld.lld directly (ps4.cmake's link flags), with the OpenOrbis CRT around the objects.
-set(CMAKE_C_LINK_EXECUTABLE
-    "<CMAKE_LINKER> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> ${OPENORBIS}/lib/crt1.o <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
-set(CMAKE_CXX_LINK_EXECUTABLE
-    "<CMAKE_LINKER> <CMAKE_CXX_LINK_FLAGS> <LINK_FLAGS> ${OPENORBIS}/lib/crt1.o <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
-set(CMAKE_C_STANDARD_LIBRARIES
-    "-L${PS4_SYSROOT}/lib --start-group -lkernel -lc -lSceLibcInternal ${OPENORBIS}/lib/libclang_rt.builtins-x86_64.a --end-group")
-set(CMAKE_CXX_STANDARD_LIBRARIES
-    "${PS4_SYSROOT}/lib/libc++.a ${PS4_SYSROOT}/lib/libc++abi.a ${OPENORBIS}/lib/libunwind.a ${CMAKE_C_STANDARD_LIBRARIES}")
-
-list(PREPEND CMAKE_FIND_ROOT_PATH ${PS4_SYSROOT})
+# SMW's eboot set-up: the top-level CMakeLists includes it right after its project(), once the languages are enabled
+# (it needs the compilers and edits CMAKE_EXE_LINKER_FLAGS, which only exists from then on):
+#   if(PS4_LOVE_STYLE) include(${PS4_LOVE_STYLE}) endif()
+set(PS4_LOVE_STYLE ${PS4_SMW}/toolchain/ps4-love-style.cmake)
+# Program authority ID of eboot.bin: SMW's, under which its RADV + VideoOut eboot runs on consoles (scripts/
+# configure-smw.sh; ps4-love-style.cmake's own default is RetroArch's, for the system's OpenGL ES).
+set(PS4_PAID "0x3800000000000035" CACHE STRING "Program authority ID of eboot.bin")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)

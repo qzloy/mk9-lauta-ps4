@@ -28,7 +28,7 @@ namespace {
 
 // Plugin binaries follow the SDK's per-config postfix convention; this TU is
 // part of rexruntime, so REXGLUE_BUILD_CONFIG matches the plugin's config.
-std::string PluginFileName(std::string_view name) {
+[[maybe_unused]] std::string PluginFileName(std::string_view name) {
   constexpr std::string_view kConfig = REXGLUE_BUILD_CONFIG;
   std::string_view postfix = "";
   if (kConfig == "Debug") {
@@ -47,14 +47,14 @@ std::string PluginFileName(std::string_view name) {
 
 // Plugins stay loaded for process lifetime: guest threads may still be in
 // plugin code pages at shutdown.
-std::vector<platform::DynamicLibrary>& LoadedPlugins() {
+[[maybe_unused]] std::vector<platform::DynamicLibrary>& LoadedPlugins() {
   static std::vector<platform::DynamicLibrary> plugins;
   return plugins;
 }
 
 }  // namespace
 
-#if REX_PLATFORM_SWITCH
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
 }  // namespace rex::system
 
 // A NRO cannot load code at run time: rexgpu-xenos is linked into the
@@ -140,6 +140,6 @@ std::unique_ptr<IGraphicsSystem> LoadGpuPlugin(std::string_view name, std::strin
   return std::unique_ptr<IGraphicsSystem>(graphics_system);
 }
 
-#endif  // REX_PLATFORM_SWITCH
+#endif  // REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
 
 }  // namespace rex::system

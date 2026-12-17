@@ -63,7 +63,7 @@ elseif(REXGLUE_PLATFORM_PS4)
         dbg_posix.cpp
         exception_handler_posix.cpp
         filesystem_posix.cpp
-        fiber_posix.cpp
+        fiber_switch.cpp              # x86_64 context switch in assembly: musl has no ucontext functions
         math_gcc.cpp
         platform/console_posix.cpp
         platform/env_posix.cpp

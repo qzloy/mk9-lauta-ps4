@@ -79,6 +79,10 @@ class VulkanInstance {
 #ifdef VK_USE_PLATFORM_VI_NN
 #include <rex/ui/vulkan/functions/instance_nn_vi_surface.inc>
 #endif
+    // VK_EXT_headless_surface (#257): the PS4's VideoOut surface
+#if REX_PLATFORM_PS4
+#include <rex/ui/vulkan/functions/instance_ext_headless_surface.inc>
+#endif
     // VK_KHR_get_physical_device_properties2 (#60, promoted to 1.1)
 #include <rex/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc>
     // VK_EXT_debug_utils (#129)
@@ -109,6 +113,9 @@ class VulkanInstance {
 #endif
 #ifdef VK_USE_PLATFORM_VI_NN
     bool ext_NN_vi_surface = false;  // #63
+#endif
+#if REX_PLATFORM_PS4
+    bool ext_EXT_headless_surface = false;  // #257 (the PS4's VideoOut WSI)
 #endif
 #ifdef VK_USE_PLATFORM_METAL_EXT
     bool ext_EXT_metal_surface = false;  // #217
