@@ -44,6 +44,8 @@ std::atomic<bool> g_audio_running{true};
 
 void AudioThread() {
   constexpr uint32_t kSamples = 256;
+  const int32_t init = sceAudioOutInit();  // again after PS4AudioSystem's is harmless (already initialized)
+  REX_PS4_TRACE("smoke: sceAudioOutInit -> 0x%x", unsigned(init));
   const int32_t port = sceAudioOutOpen(0xFF, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, kSamples, 48000,
                                        ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
   if (port < 0) {
@@ -51,6 +53,7 @@ void AudioThread() {
     return;
   }
   REXLOG_INFO("smoke: audio port {}", port);
+  REX_PS4_TRACE("smoke: audio port %d", port);
   alignas(64) int16_t buffers[2][kSamples * 2];
   double phase = 0.0;
   int which = 0;

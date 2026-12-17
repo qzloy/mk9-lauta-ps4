@@ -13,14 +13,39 @@
 #include <memory>
 #include <string>
 
+#include <orbis/Sysmodule.h>
+
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/platform/ps4_trace.h>
 #include <rex/ui/windowed_app.h>
 #include <rex/ui/windowed_app_context_ps4.h>
 
+namespace {
+
+// A call into a system library whose module is not loaded ends the app with CE-34878-0 and no crash log (SMW's
+// main loads the same ones; the IDs are the internal ones of libSceSysmodule).
+void LoadSystemModules() {
+  struct Module {
+    const char* name;
+    uint32_t id;
+  };
+  constexpr Module kModules[] = {
+      {"SystemService", 0x80000010}, {"UserService", 0x80000011}, {"VideoOut", 0x80000022},
+      {"AudioOut", 0x80000001},      {"Pad", 0x80000024},
+  };
+  for (const Module& module : kModules) {
+    const int result = int(sceSysmoduleLoadModuleInternal(static_cast<OrbisSysModuleInternal>(module.id)));
+    REX_PS4_TRACE("main: system module %s: %s (0x%x)", module.name, result == 0 ? "loaded" : "FAILED",
+                  unsigned(result));
+  }
+}
+
+}  // namespace
+
 int main(int argc, char* argv[]) {
   REX_PS4_TRACE("main: entered (%d arguments)", argc);
+  LoadSystemModules();
   auto remaining = rex::cvar::Init(argc, argv);
   rex::cvar::ApplyEnvironment();
   REX_PS4_TRACE("main: settings read");
