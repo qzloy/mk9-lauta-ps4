@@ -27,8 +27,14 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
 #include <thread>
 #include <vector>
 
+#include <cstdio>
 #include <pthread.h>
 #include <semaphore.h>
+
+#if defined(__PS4__)
+// libkernel's thread name (32 bytes); musl on Orbis declares no pthread_getname_np (mk9-lauta, 2026-12-17).
+extern "C" int scePthreadGetname(pthread_t thread, char* name);
+#endif
 
 #if defined(__APPLE__)
 #include <cstdio>
@@ -153,9 +159,10 @@ enum class SignalType {
 };
 
 int GetSystemSignal(SignalType num) {
-#if defined(__APPLE__) || defined(__SWITCH__)
+#if defined(__APPLE__) || defined(__SWITCH__) || defined(__PS4__)
   // macOS has no realtime signals (SIGRTMIN..SIGRTMAX); map the runtime's
-  // signals onto the two user-defined signals.
+  // signals onto the two user-defined signals. mk9-lauta (2026-12-17): the PS4 too: Orbis' realtime signals are not
+  // documented, SIGUSR1/SIGUSR2 are FreeBSD's own.
   switch (num) {
     case SignalType::kThreadSuspend:
       return SIGUSR1;
@@ -173,7 +180,7 @@ int GetSystemSignal(SignalType num) {
 }
 
 SignalType GetSystemSignalType(int num) {
-#if defined(__APPLE__) || defined(__SWITCH__)
+#if defined(__APPLE__) || defined(__SWITCH__) || defined(__PS4__)
   switch (num) {
     case SIGUSR1:
       return SignalType::kThreadSuspend;
@@ -1265,6 +1272,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
         std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
         rex::string::copy_truncating(result.data(), android_pre_api_26_name_, result.size());
       }
+#elif REX_PLATFORM_PS4
+      // mk9-lauta (2026-12-17): musl on Orbis declares no pthread_getname_np; libkernel's own call (32 bytes).
+      char name[32] = {};
+      if (scePthreadGetname(thread_, name) == 0) {
+        std::snprintf(result.data(), result.size(), "%s", name);
+      }
 #else
       if (pthread_getname_np(thread_, result.data(), result.size() - 1) != 0) {
         assert_always();
@@ -1449,9 +1462,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
     // here it arrives when the thread gets to it. That is enough for guest APCs,
     // which is what the SDK uses this for.
     int result = 0;
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(__PS4__)
     // macOS has no sigqueue/pthread_sigqueue; pthread_kill delivers the signal
-    // without the sigval payload.
+    // without the sigval payload. mk9-lauta (2026-12-17): nor the PS4. The handler does not need the payload.
     int result = pthread_kill(thread_, GetSystemSignal(SignalType::kThreadUserCallback));
 #else
     sigval value{};

@@ -14,7 +14,7 @@
 
 #include <rex/platform/dynlib.h>
 
-#if REX_PLATFORM_MAC || REX_PLATFORM_SWITCH
+#if REX_PLATFORM_MAC || REX_PLATFORM_SWITCH || REX_PLATFORM_PS4  // mk9-lauta (2026-12-17): nor on the PS4
 // Switch: renderdoc_app.h only recognizes Windows and Linux and aborts with "Unknown
 // platform" (devkitA64 does not define __linux__). RenderDoc does not exist on Horizon either.
 struct RENDERDOC_API_1_0_0;

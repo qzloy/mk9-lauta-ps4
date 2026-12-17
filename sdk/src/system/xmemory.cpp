@@ -187,7 +187,8 @@ bool Memory::Initialize() {
     return false;
   }
   mapping_base_ = views_.all_views[0];
-#elif REX_PLATFORM_SWITCH
+#elif REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
+  // mk9-lauta (2026-12-17): the PS4 too: the window is a range Orbis reserved (guest_memory_ps4.cpp).
   // Horizon does not allow fixed addresses: the kernel chooses the guest window,
   // which CreateFileMappingHandle reserved. We ask where it ended up and carve the
   // views inside it, like macOS but without mmap. Trying 1<<32, 1<<33... as Linux
@@ -198,8 +199,10 @@ bool Memory::Initialize() {
     assert_always();
     return false;
   }
+#if REX_PLATFORM_SWITCH
   g_hot_read_memory = this;
   g_rex_hot_read_hook = UnwatchHotReadPage;
+#endif
 #elif REX_PLATFORM_ANDROID
   // mk9-lauta (2026-12-15): Android. MapViews maps with MAP_FIXED, which silently replaces whatever is there, and an
   // app process has the runtime's, the allocator's and the GPU driver's mappings anywhere. So the whole range is

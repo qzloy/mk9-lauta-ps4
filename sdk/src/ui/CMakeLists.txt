@@ -28,6 +28,15 @@ if(REXGLUE_PLATFORM_SWITCH)
     list(APPEND REXUI_CORE_SOURCES
         window_switch.cpp
         windowed_app_context_switch.cpp)
+elseif(REXGLUE_PLATFORM_PS4)
+    # mk9-lauta (2026-12-17): one full-screen VideoOut "window" and Orbis' UI loop instead of SDL3.
+    list(REMOVE_ITEM REXUI_CORE_SOURCES
+        sdl_virtual_key.cpp
+        window_sdl.cpp
+        windowed_app_context_sdl.cpp)
+    list(APPEND REXUI_CORE_SOURCES
+        window_ps4.cpp
+        windowed_app_context_ps4.cpp)
 endif()
 
 # Optional overlay dialogs
@@ -74,8 +83,8 @@ if(REXGLUE_USE_D3D12)
 endif()
 
 # Platform-specific sources (windowing itself is SDL3, platform-independent)
-if(REXGLUE_PLATFORM_SWITCH)
-    # ViNWindowSurface is header-only.
+if(REXGLUE_PLATFORM_SWITCH OR REXGLUE_PLATFORM_PS4)
+    # ViNWindowSurface (Switch) and VideoOutSurface (PS4) are header-only.
     set(REXUI_PLATFORM_SOURCES)
 elseif(WIN32)
     set(REXUI_PLATFORM_SOURCES
@@ -131,7 +140,7 @@ target_link_libraries(rexui PUBLIC
     renderdoc
     imgui::imgui
 )
-if(NOT REXGLUE_PLATFORM_SWITCH)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)
     target_link_libraries(rexui PUBLIC SDL3::SDL3)
 endif()
 target_link_libraries(rexui PRIVATE utf8cpp)

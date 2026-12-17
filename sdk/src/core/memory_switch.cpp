@@ -34,7 +34,8 @@
 
 #include <rex/platform.h>
 
-#if REX_PLATFORM_SWITCH
+// mk9-lauta (2026-12-17): the PS4 uses this adapter too, over guest_memory_ps4.cpp (16 KiB pages there).
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_PS4
 
 #include <cstring>
 #include <filesystem>
@@ -50,7 +51,11 @@ namespace rex::memory {
 
 namespace {
 
+#if REX_PLATFORM_PS4
+constexpr size_t kPage = 0x4000;  // Orbis maps and protects in 16 KiB pages
+#else
 constexpr size_t kPage = 0x1000;
+#endif
 
 /* ReXGlue creates a single mapping: the guest memory one. */
 constexpr FileMappingHandle kSwitchMapping = 1;
@@ -305,4 +310,4 @@ bool UnmapFileView(FileMappingHandle handle, void* base_address, size_t length) 
 
 }  // namespace rex::memory
 
-#endif  // REX_PLATFORM_SWITCH
+#endif  // REX_PLATFORM_SWITCH || REX_PLATFORM_PS4

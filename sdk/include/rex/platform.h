@@ -32,6 +32,13 @@
 #define REX_PLATFORM_MAC 1
 #elif defined(WIN32) || defined(_WIN32)
 #define REX_PLATFORM_WIN32 1
+#elif defined(__PS4__) || defined(__ORBIS__)
+// mk9-lauta (2026-12-17): PS4 (OpenOrbis: musl C library on the FreeBSD 9 based Orbis kernel). Like the Switch and
+// Android it turns on LINUX to reuse the _posix layer; what Orbis lacks (shm/memfd, dlopen, /proc, Linux affinity)
+// goes into the *_ps4.cpp files and REX_PLATFORM_PS4 branches. Checked before __FreeBSD__, which the
+// x86_64-pc-freebsd12-elf target also defines.
+#define REX_PLATFORM_PS4 1
+#define REX_PLATFORM_LINUX 1
 #elif defined(__SWITCH__)
 #define REX_PLATFORM_SWITCH 1
 // Switch is POSIX-ish (newlib): pthreads, signals, sockets, dirent. It follows
@@ -53,6 +60,9 @@
 // so they can be used in static_assert and regular expressions.
 #ifndef REX_PLATFORM_SWITCH
 #define REX_PLATFORM_SWITCH 0
+#endif
+#ifndef REX_PLATFORM_PS4
+#define REX_PLATFORM_PS4 0
 #endif
 #ifndef REX_PLATFORM_MAC
 #define REX_PLATFORM_MAC 0

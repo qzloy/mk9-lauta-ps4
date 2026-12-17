@@ -16,6 +16,9 @@ add_library(rex::audio ALIAS rexaudio)
 if(REXGLUE_PLATFORM_SWITCH)
     # libnx audout backend
     target_sources(rexaudio PRIVATE switch/switch_audio_system.cpp)
+elseif(REXGLUE_PLATFORM_PS4)
+    # mk9-lauta (2026-12-17): sceAudioOut backend
+    target_sources(rexaudio PRIVATE ps4/ps4_audio_system.cpp)
 else()
     # SDL backend
     target_sources(rexaudio PRIVATE sdl/sdl_audio_system.cpp sdl/sdl_audio_driver.cpp)
@@ -43,6 +46,6 @@ target_link_libraries(rexaudio
     PUBLIC rexcore
     PRIVATE libavcodec libavutil
 )
-if(NOT REXGLUE_PLATFORM_SWITCH)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)
     target_link_libraries(rexaudio PUBLIC SDL3::SDL3)
 endif()

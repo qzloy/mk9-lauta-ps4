@@ -16,7 +16,7 @@ namespace rex {
 namespace ui {
 
 std::unique_ptr<RenderDocAPI> RenderDocAPI::CreateIfConnected() {
-#if REX_PLATFORM_MAC || REX_PLATFORM_SWITCH
+#if REX_PLATFORM_MAC || REX_PLATFORM_SWITCH || REX_PLATFORM_PS4  // mk9-lauta (2026-12-17): nor on the PS4
   // Switch: RenderDoc does not exist on Horizon, and an NRO cannot load libraries.
   // The vendored RenderDoc app API header doesn't expose a macOS path.
   // Keep RenderDoc optional and simply report "not connected" on this platform.

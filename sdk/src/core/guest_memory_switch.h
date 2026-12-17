@@ -48,7 +48,8 @@
  */
 #pragma once
 
-#if defined(__SWITCH__)
+// mk9-lauta (2026-12-17): the PS4 implements the same API on direct memory (guest_memory_ps4.cpp).
+#if defined(__SWITCH__) || defined(__PS4__)
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -202,4 +203,4 @@ size_t RexGmSvcState(char* out, size_t cap);
 }
 #endif
 
-#endif /* __SWITCH__ */
+#endif /* __SWITCH__ || __PS4__ */

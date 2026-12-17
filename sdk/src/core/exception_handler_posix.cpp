@@ -36,8 +36,37 @@ namespace rex::arch {
 bool signal_handlers_installed_ = false;
 struct sigaction original_sigill_handler_;
 struct sigaction original_sigsegv_handler_;
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || REX_PLATFORM_PS4
 struct sigaction original_sigbus_handler_;
+#endif
+
+#if REX_PLATFORM_PS4
+// mk9-lauta (2026-12-17): Orbis' mcontext is FreeBSD's (named mc_* registers, the FXSAVE image in mc_fpstate), not
+// Linux's gregs[]. Indexed in X64Register order for the write-back.
+static uint64_t* Ps4IntRegister(mcontext_t& mc, uint32_t index) {
+  switch (index) {
+    case 0: return reinterpret_cast<uint64_t*>(&mc.mc_rax);
+    case 1: return reinterpret_cast<uint64_t*>(&mc.mc_rcx);
+    case 2: return reinterpret_cast<uint64_t*>(&mc.mc_rdx);
+    case 3: return reinterpret_cast<uint64_t*>(&mc.mc_rbx);
+    case 4: return reinterpret_cast<uint64_t*>(&mc.mc_rsp);
+    case 5: return reinterpret_cast<uint64_t*>(&mc.mc_rbp);
+    case 6: return reinterpret_cast<uint64_t*>(&mc.mc_rsi);
+    case 7: return reinterpret_cast<uint64_t*>(&mc.mc_rdi);
+    case 8: return reinterpret_cast<uint64_t*>(&mc.mc_r8);
+    case 9: return reinterpret_cast<uint64_t*>(&mc.mc_r9);
+    case 10: return reinterpret_cast<uint64_t*>(&mc.mc_r10);
+    case 11: return reinterpret_cast<uint64_t*>(&mc.mc_r11);
+    case 12: return reinterpret_cast<uint64_t*>(&mc.mc_r12);
+    case 13: return reinterpret_cast<uint64_t*>(&mc.mc_r13);
+    case 14: return reinterpret_cast<uint64_t*>(&mc.mc_r14);
+    default: return reinterpret_cast<uint64_t*>(&mc.mc_r15);
+  }
+}
+// XMM0 in the FXSAVE image (mc_fpformat _MC_FPFMT_XMM): byte 160.
+static uint8_t* Ps4Xmm(mcontext_t& mc) {
+  return reinterpret_cast<uint8_t*>(mc.mc_fpstate) + 160;
+}
 #endif
 
 // This can be as large as needed, but isn't often needed.
@@ -85,6 +114,13 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
   thread_context.r15 = uint64_t(mcontext->__ss.__r15);
   std::memcpy(thread_context.xmm_registers, &mcontext->__fs.__fpu_xmm0,
               sizeof(thread_context.xmm_registers));
+#elif REX_PLATFORM_PS4
+  thread_context.rip = uint64_t(mcontext.mc_rip);
+  thread_context.eflags = uint32_t(mcontext.mc_rflags);
+  for (uint32_t i = 0; i < 16; ++i) {
+    thread_context.int_registers[i] = *Ps4IntRegister(mcontext, i);
+  }
+  std::memcpy(thread_context.xmm_registers, Ps4Xmm(mcontext), sizeof(thread_context.xmm_registers));
 #else
   thread_context.rip = uint64_t(mcontext.gregs[REG_RIP]);
   thread_context.eflags = uint32_t(mcontext.gregs[REG_EFL]);
@@ -171,7 +207,7 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
       // On macOS, SIGBUS (KERN_PROTECTION_FAILURE) is raised for writes to
       // read-protected pages — the same scenario that raises SIGSEGV on Linux.
       // Fall through to treat it as an access violation.
-#if !REX_PLATFORM_MAC
+#if !REX_PLATFORM_MAC && !REX_PLATFORM_PS4
       // On non-Mac POSIX, SIGBUS is a bus error (misaligned access), not a
       // protection fault — don't handle it here.
       assert_unhandled_case(signal_number);
@@ -185,6 +221,10 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
       constexpr uint64_t kX86PageFaultErrorCodeWrite = UINT64_C(1) << 1;
 #if REX_PLATFORM_MAC
       access_violation_operation = (uint64_t(mcontext->__es.__err) & kX86PageFaultErrorCodeWrite)
+                                       ? Exception::AccessViolationOperation::kWrite
+                                       : Exception::AccessViolationOperation::kRead;
+#elif REX_PLATFORM_PS4
+      access_violation_operation = (uint64_t(mcontext.mc_err) & kX86PageFaultErrorCodeWrite)
                                        ? Exception::AccessViolationOperation::kWrite
                                        : Exception::AccessViolationOperation::kRead;
 #else
@@ -331,6 +371,22 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
                         modified_register_index * sizeof(vec128_t),
                     &thread_context.xmm_registers[modified_register_index], sizeof(vec128_t));
       }
+#elif REX_PLATFORM_PS4
+      mcontext.mc_rip = thread_context.rip;
+      mcontext.mc_rflags = thread_context.eflags;
+      uint32_t modified_register_index;
+      uint16_t modified_int_registers_remaining = ex.modified_int_registers();
+      while (rex::bit_scan_forward(modified_int_registers_remaining, &modified_register_index)) {
+        modified_int_registers_remaining &= ~(UINT16_C(1) << modified_register_index);
+        *Ps4IntRegister(mcontext, modified_register_index) =
+            thread_context.int_registers[modified_register_index];
+      }
+      uint16_t modified_xmm_registers_remaining = ex.modified_xmm_registers();
+      while (rex::bit_scan_forward(modified_xmm_registers_remaining, &modified_register_index)) {
+        modified_xmm_registers_remaining &= ~(UINT16_C(1) << modified_register_index);
+        std::memcpy(Ps4Xmm(mcontext) + modified_register_index * sizeof(vec128_t),
+                    &thread_context.xmm_registers[modified_register_index], sizeof(vec128_t));
+      }
 #else
       mcontext.gregs[REG_RIP] = greg_t(thread_context.rip);
       mcontext.gregs[REG_EFL] = greg_t(thread_context.eflags);
@@ -433,7 +489,7 @@ void ExceptionHandler::Install(Handler fn, void* data) {
     if (sigaction(SIGSEGV, &signal_handler, &original_sigsegv_handler_) != 0) {
       assert_always("Failed to install new SIGSEGV handler");
     }
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || REX_PLATFORM_PS4
     if (sigaction(SIGBUS, &signal_handler, &original_sigbus_handler_) != 0) {
       assert_always("Failed to install new SIGBUS handler");
     }
@@ -478,7 +534,7 @@ void ExceptionHandler::Uninstall(Handler fn, void* data) {
       if (sigaction(SIGSEGV, &original_sigsegv_handler_, NULL) != 0) {
         assert_always("Failed to restore original SIGSEGV handler");
       }
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || REX_PLATFORM_PS4
       if (sigaction(SIGBUS, &original_sigbus_handler_, NULL) != 0) {
         assert_always("Failed to restore original SIGBUS handler");
       }

@@ -116,9 +116,10 @@ using XSystemClock = detail::NtSystemClock<detail::Domain::Guest>;
 
 namespace std::chrono {
 
-#if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(__PS4__)
 // libc++ (Apple's and the Android NDK's) does not expose clock_time_conversion or clock_cast. mk9-lauta (2026-12-15):
-// Android too; Windows' and Linux's standard libraries keep their own.
+// Android too; Windows' and Linux's standard libraries keep their own. mk9-lauta (2026-12-17): and the PS4's libc++ 21,
+// built without the time zone database (_LIBCPP_HAS_TIME_ZONE_DATABASE 0), which is what gates them.
 template <class, class>
 struct clock_time_conversion {};
 

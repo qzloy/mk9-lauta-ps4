@@ -31,6 +31,9 @@ target_include_directories(rexinput PUBLIC
 )
 if(REXGLUE_PLATFORM_SWITCH)
     target_sources(rexinput PRIVATE switch/switch_input_driver.cpp)
+elseif(REXGLUE_PLATFORM_PS4)
+    # mk9-lauta (2026-12-17): DualShock 4 through scePad
+    target_sources(rexinput PRIVATE ps4/ps4_input_driver.cpp)
 elseif(WIN32)
     target_sources(rexinput PRIVATE sdl/sdl_input_driver.cpp xinput/xinput_input_driver.cpp)
 else()
@@ -38,6 +41,6 @@ else()
 endif()
 
 target_link_libraries(rexinput PUBLIC rexcore rexui)
-if(NOT REXGLUE_PLATFORM_SWITCH)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)
     target_link_libraries(rexinput PUBLIC SDL3::SDL3)
 endif()

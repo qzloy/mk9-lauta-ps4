@@ -24,6 +24,8 @@ option(REXGLUE_ENABLE_FIDELITYFX "Enable optional AMD FidelityFX integration (ex
 option(REXGLUE_ENABLE_TRACY                "Enable Tracy profiler integration" ON)
 option(REXGLUE_ENABLE_PERF_COUNTERS        "Enable lightweight perf counter registry and overlay" ON)
 option(REXGLUE_PLATFORM_SWITCH             "Build for Nintendo Switch (devkitA64 + libnx; set by the toolchain file)" OFF)
+# mk9-lauta (2026-12-17): PS4 (OpenOrbis + clang 21; set by tools/ps4/cmake/ps4-mk9.cmake).
+option(REXGLUE_PLATFORM_PS4                "Build for PS4 (OpenOrbis + clang 21; set by the toolchain file)" OFF)
 # Propagate profiling defines globally (compiled out in Release)
 if(REXGLUE_ENABLE_TRACY)
     add_compile_definitions($<$<NOT:$<CONFIG:Release>>:REXGLUE_ENABLE_PROFILING>)
@@ -62,6 +64,9 @@ include(CMakePackageConfigHelpers)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_helpers.cmake)
 if(REXGLUE_PLATFORM_SWITCH)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_switch.cmake)
+endif()
+if(REXGLUE_PLATFORM_PS4)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_ps4.cmake)
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -128,7 +133,8 @@ if(NOT WIN32)
     # Use appropriate code model based on architecture
     # mk9-lauta (2026-12-15): not on Android x86_64 (the emulator): Android's loader rejects a library whose
     # unmerged .ltext.* sections pass 65535 (extended section numbering), and ~300 MB of code fits the small model.
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64" AND NOT APPLE AND NOT ANDROID)
+    # PS4: small too. The eboot is one static executable well under 2 GB, and Orbis loads it as PIE.
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64" AND NOT APPLE AND NOT ANDROID AND NOT REXGLUE_PLATFORM_PS4)
         # Large code model on Linux x86_64 for linking with very large recompiled executables (35MB+).
         # macOS uses small: the ld64 linker on macOS 15+ rejects text relocations produced
         # by -mcmodel=large, and macOS maps binaries in the low address space so ±2GB is sufficient.
@@ -169,6 +175,11 @@ if(REXGLUE_PLATFORM_SWITCH)
     set(REX_PLATFORM "switch-arm64")
     # Headers Horizon lacks (netinet/ip.h, endian.h), ahead of everything.
     include_directories(BEFORE SYSTEM ${CMAKE_CURRENT_SOURCE_DIR}/switch_compat)
+elseif(REXGLUE_PLATFORM_PS4)
+    # mk9-lauta (2026-12-17): Orbis on x86_64 (Jaguar). Code detects it through __PS4__ (rex/platform.h), which also
+    # turns on REX_PLATFORM_LINUX for the _posix layer; CMAKE_SYSTEM_NAME is Generic, so neither WIN32 nor UNIX is set.
+    set(REX_PLATFORM "ps4-amd64")
+    add_compile_definitions(REX_PLATFORM_LINUX=1)
 elseif(WIN32)
     if(REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
         set(REX_PLATFORM "win-amd64")
@@ -305,7 +316,7 @@ add_subdirectory(src/audio)
 add_subdirectory(src/graphics)
 add_subdirectory(src/system)
 add_subdirectory(src/kernel)
-if(NOT REXGLUE_PLATFORM_SWITCH AND NOT ANDROID)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4 AND NOT ANDROID)
     # Host tools. Code generation runs on the PC; a Switch or Android build
     # compiles its output.
     add_subdirectory(src/codegen)
@@ -336,7 +347,8 @@ message(STATUS "  Perf Counters: ${REXGLUE_ENABLE_PERF_COUNTERS}")
 message(STATUS "===========================================")
 
 # SDK install/export rules (skipped when consumed as a subdirectory)
-if(PROJECT_IS_TOP_LEVEL)
+# mk9-lauta (2026-12-17): not on the PS4, which has no host tools to install (a configure of the SDK alone checks it).
+if(PROJECT_IS_TOP_LEVEL AND NOT REXGLUE_PLATFORM_PS4)
     include(cmake/rexglue_devenv.cmake)
     include(cmake/rexglue_install.cmake)
 else()

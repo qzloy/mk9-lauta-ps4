@@ -12,6 +12,8 @@
 #endif
 #elif defined(__SWITCH__)
 #include "config_switch_aarch64.h"
+#elif defined(__PS4__)
+#include "config_ps4_x86_64.h"
 #elif defined(__gnu_linux__)
 #if defined(__aarch64__)
 #include "config_linux_aarch64.h"

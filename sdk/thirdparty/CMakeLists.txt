@@ -43,8 +43,9 @@ set(REQUIRED_SUBMODULES
     imgui
 )
 # SDL3 provides windowing, input and audio everywhere except Nintendo Switch,
-# where libnx backends replace it.
-if(NOT REXGLUE_PLATFORM_SWITCH)
+# where libnx backends replace it, and the PS4 (mk9-lauta, 2026-12-17), where Orbis' own (VideoOut, scePad,
+# sceAudioOut) do.
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)
     list(APPEND REQUIRED_SUBMODULES sdl3)
 endif()
 
@@ -247,15 +248,15 @@ target_include_directories(imgui PUBLIC
     $<BUILD_INTERFACE:${IMGUI_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_options(imgui PRIVATE -w)
-if(REXGLUE_PLATFORM_SWITCH)
-    # Its default "open in shell" uses fork/execvp/waitpid, which Horizon lacks.
+if(REXGLUE_PLATFORM_SWITCH OR REXGLUE_PLATFORM_PS4)
+    # Its default "open in shell" uses fork/execvp/waitpid, which Horizon and Orbis lack.
     target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 endif()
 
 #=============================================================================
 # SDL3 - Cross-platform media layer
 #=============================================================================
-if(NOT REXGLUE_PLATFORM_SWITCH)  # libnx backends replace SDL3 on Switch
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)  # libnx / Orbis backends replace SDL3
 set(SDL_INSTALL ON CACHE BOOL "" FORCE)
 if(ANDROID)
     # mk9-lauta (2026-12-15): Android loads libSDL3.so itself (SDLActivity), and both librexruntime.so and libmain.so

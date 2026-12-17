@@ -17,8 +17,9 @@
 #include <chrono>
 #include <cstring>
 
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || REX_PLATFORM_PS4  // mk9-lauta (2026-12-17): musl on Orbis declares select() there too
 #include <sys/select.h>
+#include <sys/time.h>
 #endif
 
 #include <rex/chrono/clock.h>

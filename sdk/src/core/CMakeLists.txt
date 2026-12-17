@@ -54,6 +54,28 @@ if(WIN32)
         threading_win.cpp
     )
     target_compile_definitions(rexcore PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+elseif(REXGLUE_PLATFORM_PS4)
+    # mk9-lauta (2026-12-17): PS4 (OpenOrbis musl on Orbis). The POSIX layer with REX_PLATFORM_PS4 branches; what Orbis
+    # does differently enough gets a file of its own (docs/ps4/platform-notes.md).
+    target_sources(rexcore PRIVATE
+        atomic_posix.cpp
+        clock_posix.cpp
+        dbg_posix.cpp
+        exception_handler_posix.cpp
+        filesystem_posix.cpp
+        fiber_posix.cpp
+        math_gcc.cpp
+        platform/console_posix.cpp
+        platform/env_posix.cpp
+        seh_posix.cpp
+        socket_posix.cpp
+        system_posix.cpp
+        threading_posix.cpp
+        dynlib_ps4.cpp                # no dlopen in an eboot
+        guest_memory_ps4.cpp          # the window on direct memory: no sparse shared memory on Orbis
+        memory_switch.cpp             # rex::memory API on top of it (shared with the Switch)
+        mapped_memory_posix.cpp
+    )
 elseif(REXGLUE_PLATFORM_SWITCH)
     # Nintendo Switch (Horizon, libnx, devkitA64). CMAKE_SYSTEM_NAME is Generic,
     # so neither WIN32 nor UNIX is defined and a branch of its own is needed.

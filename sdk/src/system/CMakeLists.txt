@@ -49,8 +49,8 @@ set(REXSYSTEM_SOURCES
     xex_module.cpp
 )
 
-if(REXGLUE_PLATFORM_SWITCH)
-    # A NRO is a single static executable: no shared libraries, no dlopen.
+if(REXGLUE_PLATFORM_SWITCH OR REXGLUE_PLATFORM_PS4)
+    # A NRO (or a PS4 eboot) is a single static executable: no shared libraries, no dlopen.
     # rexglue_switch_configure_target links it whole into the title.
     add_library(rexruntime STATIC ${REXSYSTEM_SOURCES})
 else()
@@ -95,7 +95,7 @@ target_link_libraries(rexruntime
         mspack
         xxHash::xxhash
 )
-if(NOT REXGLUE_PLATFORM_SWITCH)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)
     target_link_libraries(rexruntime PUBLIC SDL3::SDL3)
 endif()
 
