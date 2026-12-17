@@ -642,7 +642,8 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
   mk9::controls::FindMappingsFile();  // before SDL starts and reads it
   auto input = rex::input::CreateDefaultInputSystem(tool_mode);
   // mk9-nx (2026-11-08): the keyboard on the player the options say (mk9_controls.h)
-  input->SetDeviceAssignment(mk9::controls::CreateAssignment());
+  // (none on the PS4, which has no keyboard layer: the SDK's own assignment stays)
+  if (auto assignment = mk9::controls::CreateAssignment()) input->SetDeviceAssignment(std::move(assignment));
   if (!tool_mode) {
     // mk9-lauta (2026-12-15): the on-screen touch controls' pad, "Touch", on player 1 (mk9_touch.h)
     if (auto touch = mk9::touch::CreateDriver()) input->AddDriver(std::move(touch));

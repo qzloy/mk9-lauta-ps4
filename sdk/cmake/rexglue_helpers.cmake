@@ -82,6 +82,11 @@ function(rexglue_configure_target target_name)
         rexglue_switch_configure_target(${target_name} ${ARGN})
         return()
     endif()
+    if(REXGLUE_PLATFORM_PS4)
+        # mk9-lauta (2026-12-17): one static eboot, see cmake/rexglue_ps4.cmake.
+        rexglue_ps4_configure_target(${target_name} ${ARGN})
+        return()
+    endif()
 
     target_sources(${target_name} PRIVATE
         ${REXGLUE_SHARE_DIR}/windowed_app_main_sdl.cpp

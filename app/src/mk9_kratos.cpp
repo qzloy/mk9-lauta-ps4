@@ -856,6 +856,7 @@ namespace mk9::kratos {
 namespace {
 bool InstallNow(const std::filesystem::path&) { return false; }
 void InstallDownloaded() {}
+void FetchAtStart() {}  // nothing to download from (mk9-lauta, 2026-12-17: the PS4 takes this branch too)
 }  // namespace
 void StartFetch() {}
 Fetch FetchStatus() { return {}; }

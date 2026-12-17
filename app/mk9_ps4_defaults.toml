@@ -1,0 +1,18 @@
+# Mortal Kombat Komplete Edition, PS4 build (mk9-lauta, 2026-12-17): fixed settings compiled into the eboot
+# (src/mk9_app.h BuiltInConfig), applied before the player's /data/mk9-lauta/mk9.toml, which may override any of them.
+#
+# First console builds: the SDK's emulated Xenos GPU on RADV (the Renut renderer is not ported to the PS4 yet), the
+# PS4 input and audio back ends, a log file to diagnose boots.
+
+sa2_renderer_native = false
+gpu_plugin = "xenos"
+input_backend = "ps4"
+
+log_level = "info"
+log_to_file = true
+
+# The game files are read from /data/mk9-lauta/game_root directly (no second copy as an asset pack).
+asset_pack_build = false
+
+# The Switch's measured setting (mk9_switch_defaults.toml): contended critical sections spin briefly first.
+kernel_critsec_spin = 1024

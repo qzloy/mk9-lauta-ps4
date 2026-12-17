@@ -1,0 +1,4 @@
+# Mortal Kombat Komplete Edition, PS4 build: your settings. Written to /data/mk9-lauta/mk9.toml when there is none;
+# edit it over FTP. Anything here overrides the build's defaults (app/mk9_ps4_defaults.toml in the source tree).
+
+# Face buttons by position, as on an Xbox 360 pad (Cross = A, Circle = B, Square = X, Triangle = Y).

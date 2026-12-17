@@ -10,6 +10,12 @@
 
 cmake_minimum_required(VERSION 3.25)
 project(mk9 VERSION 1.0.4 LANGUAGES CXX)
+# mk9-lauta (2026-12-17): the PS4's eboot set-up (SMW's ps4-love-style.cmake, named by tools/ps4/cmake/ps4-mk9.cmake),
+# right after project(): its runtime has C sources.
+if(PS4_LOVE_STYLE)
+    enable_language(C)
+    include(${PS4_LOVE_STYLE})
+endif()
 # The release version, shown in the homebrew menu (the NRO's NACP); the installer's manifest names the same.
 set(MK9_VERSION "${PROJECT_VERSION}")
 # mk9-lauta: the PC port's own version (the window's title, the release's zip); MK9_VERSION stays mk9-nx's
@@ -182,6 +188,20 @@ if(MK9_EXTRA_SOURCES)
     list(APPEND MK9_SOURCES ${MK9_EXTRA_SOURCES})
 endif()
 
+# mk9-lauta (2026-12-17): the PS4 leaves out the PC's layers it has no use for, or no libraries for: SDL's windows and
+# keyboard (the installer, the options screen, the touch controls, the PC's controls), Renut's overlay screens (no Renut
+# there yet), online play and the updater. src/mk9_ps4_stubs.cpp stands in for what the rest of the game calls in them.
+if(REXGLUE_PLATFORM_PS4)
+    list(REMOVE_ITEM MK9_SOURCES
+        src/options_ui.cpp src/first_run_ui.cpp src/mk9_brand.cpp src/mk9_touch.cpp src/mk9_input_display.cpp
+        src/mk9_frame_data.cpp src/mk9_practice_record.cpp src/mk9_controls.cpp src/mk9_installer.cpp
+        src/mk9_updater.cpp src/mk9_renderer_start.cpp src/mk9_overlay_input.cpp
+        src/online/lobby.cpp src/online/ice_link.cpp src/online/room.cpp src/online/session.cpp
+        src/online/online_ui.cpp src/online/avatars.cpp src/online/profiles.cpp src/online/notify.cpp
+        src/online/discord.cpp src/online/stats.cpp src/online/feed.cpp src/online/netplay.cpp)
+    list(APPEND MK9_SOURCES src/mk9_ps4_stubs.cpp)
+endif()
+
 if(WIN32)
     add_executable(mk9 WIN32 ${MK9_SOURCES})
 elseif(ANDROID)
@@ -321,6 +341,10 @@ elseif(UNIX AND NOT APPLE AND NOT REXGLUE_PLATFORM_SWITCH)
 endif()
 # An emulator (Eden, Ryujinx) starts NROs without argv[0]: the SDK then takes the NRO's usual place on the SD for its
 # folder (sdk/src/core/filesystem_posix.cpp, from banjo-nx through sa2-nx). hbloader on the console always passes argv[0].
+# mk9-lauta (2026-12-17): the PS4's folder for settings, logs and the game files (game_root), reachable over FTP.
+if(REXGLUE_PLATFORM_PS4 AND TARGET rexcore)
+    target_compile_definitions(rexcore PRIVATE REX_PS4_DATA_DIR="/data/mk9-lauta")
+endif()
 if(REXGLUE_PLATFORM_SWITCH AND TARGET rexcore)
     target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/mk9-nx/mk9-nx.nro")
 endif()
@@ -366,11 +390,14 @@ target_include_directories(mk9 PRIVATE
     "${REXSDK_DIR}/src/ui/shaders")
 
 # CPU-only SDK sources the native renderer reuses (draw-extent estimation, shader microcode interpretation): the
-# GPU plugin's private symbols cannot satisfy application-side use.
-target_sources(mk9 PRIVATE
-    "${REXSDK_DIR}/src/graphics/register_file.cpp"
-    "${REXSDK_DIR}/src/graphics/format/ucode.cpp"
-    "${REXSDK_DIR}/src/graphics/pipeline/shader/interpreter.cpp")
+# GPU plugin's private symbols cannot satisfy application-side use. (mk9-lauta: not on the PS4, where the plugin is a
+# whole static archive in the same eboot and already brings them.)
+if(NOT REXGLUE_PLATFORM_PS4)
+    target_sources(mk9 PRIVATE
+        "${REXSDK_DIR}/src/graphics/register_file.cpp"
+        "${REXSDK_DIR}/src/graphics/format/ucode.cpp"
+        "${REXSDK_DIR}/src/graphics/pipeline/shader/interpreter.cpp")
+endif()
 
 # The renderer includes xxhash.h and renderdoc_app.h directly; when the SDK is built from source they are private to
 # its libraries.
@@ -381,7 +408,7 @@ foreach(_dep xxhash renderdoc)
 endforeach()
 
 # Settings template next to the executable, only when there is none yet (the copy there is the user's to edit).
-if(NOT REXGLUE_PLATFORM_SWITCH)  # the Switch writes its mk9.toml itself (DefaultConfigFile)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_PLATFORM_PS4)  # the consoles write their mk9.toml themselves
     add_custom_command(TARGET mk9 POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/mk9.toml -DDST=$<TARGET_FILE_DIR:mk9>/mk9.toml
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/copy_if_missing.cmake"
@@ -491,7 +518,43 @@ endif()
 # mk9-nx (2026-10-20): Renut's Direct3D-level renderer (reNut by masterspike52, through banjo-nx and sa2-nx 1.0.3;
 # docs/mk9-renut-census.md): no PM4 ring and no EDRAM model, plume's deko3d back end on the Switch. Chosen at boot with
 # sa2_renderer = "renut" (the renderer keeps sa2-nx's key names, as src/me keeps its own).
-option(MK9_RENUT_RENDERER "Link Renut's Direct3D-level renderer (sa2_renderer = renut)" ON)
+# mk9-lauta (2026-12-17): not on the PS4 yet (plume's Vulkan back end on its VideoOut WSI is still to do): the SDK's
+# emulated Xenos GPU presents there.
+if(REXGLUE_PLATFORM_PS4)
+    set(_mk9_renut_default OFF)
+else()
+    set(_mk9_renut_default ON)
+endif()
+option(MK9_RENUT_RENDERER "Link Renut's Direct3D-level renderer (sa2_renderer = renut)" ${_mk9_renut_default})
 if(MK9_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mk9_renut_gpu.cmake")
+endif()
+
+# --- PS4 (mk9-lauta, 2026-12-17) ------------------------------------------------------------------------------------
+# Configure with tools/ps4/cmake/ps4-mk9.cmake (docs/ps4/building.md):
+#   . ~/ps4tc/env.sh
+#   cmake -S app -B out/ps4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=tools/ps4/cmake/ps4-mk9.cmake
+#         -DREXGLUE_ENABLE_TRACY=OFF
+#   ninja -C out/ps4 mk9_eboot && tools/ps4/make-pkg.sh out/ps4/mk9_eboot/eboot.bin
+if(REXGLUE_PLATFORM_PS4)
+    # mk9_register.cpp: one generated function of ~40,000 SetFunction calls that runs once (as on the Switch).
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/mk9_register.cpp" APPEND PROPERTY
+                 COMPILE_OPTIONS -O0)
+    target_compile_definitions(mk9 PRIVATE XXH_FORCE_MEMORY_ACCESS=0)
+    # Line tables, so crash.log's addresses (SMW's crash logger) map to source lines against the kept ELF.
+    target_compile_options(mk9 PRIVATE -gline-tables-only)
+
+    # Fixed settings compiled in, and the player's mk9.toml written to /data/mk9-lauta when missing.
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mk9_ps4_defaults.toml" MK9_BUILTIN_CONFIG)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mk9_ps4.toml" MK9_PLAYER_CONFIG)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mk9_game_files.txt" MK9_GAME_FILES)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${CMAKE_CURRENT_SOURCE_DIR}/mk9_ps4_defaults.toml" "${CMAKE_CURRENT_SOURCE_DIR}/mk9_ps4.toml"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/mk9_game_files.txt")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/mk9_builtin_config.h.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/builtin_config/mk9_builtin_config.h" @ONLY)
+    target_include_directories(mk9 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/builtin_config")
+    target_compile_definitions(mk9 PRIVATE MK9_BUILTIN_CONFIG=1 MK9_LAUTA_VERSION="${MK9_LAUTA_VERSION}")
+
+    rexglue_ps4_add_eboot(mk9)
 endif()
