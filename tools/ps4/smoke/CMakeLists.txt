@@ -17,7 +17,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../sdk sdk)
 
 add_executable(rexps4smoke smoke.cpp)
+# Its log, settings and crash logs: /data/rexps4smoke on the console.
+set(REXGLUE_PS4_DATA_DIR "/data/rexps4smoke")
 rexglue_ps4_configure_target(rexps4smoke GPU_PLUGINS xenos)
 rexglue_ps4_add_eboot(rexps4smoke)
-# Its log and settings: /data/rexps4smoke on the console.
-target_compile_definitions(rexcore PRIVATE REX_PS4_DATA_DIR="/data/rexps4smoke")

@@ -158,11 +158,28 @@ enum class SignalType {
   k_Count
 };
 
+#if defined(__PS4__)
+// mk9-lauta (2026-12-17): the kernel's (FreeBSD's) SIGWINCH and SIGINFO, which it ignores by default, so a stray one
+// cannot end the app. SIGUSR1 (30) and SIGPROF (27) are SMW's sampler's (port/ps4_sampler.cpp: stack dumps and
+// samples); rex/platform/ps4_signal_abi.h has the other FreeBSD values.
+constexpr int kPs4SignalSuspend = 28;
+constexpr int kPs4SignalUserCallback = 29;
+#endif
+
 int GetSystemSignal(SignalType num) {
-#if defined(__APPLE__) || defined(__SWITCH__) || defined(__PS4__)
+#if defined(__PS4__)
+  switch (num) {
+    case SignalType::kThreadSuspend:
+      return kPs4SignalSuspend;
+    case SignalType::kThreadUserCallback:
+      return kPs4SignalUserCallback;
+    default:
+      assert_unhandled_case(num);
+      return kPs4SignalSuspend;
+  }
+#elif defined(__APPLE__) || defined(__SWITCH__)
   // macOS has no realtime signals (SIGRTMIN..SIGRTMAX); map the runtime's
-  // signals onto the two user-defined signals. mk9-lauta (2026-12-17): the PS4 too: Orbis' realtime signals are not
-  // documented, SIGUSR1/SIGUSR2 are FreeBSD's own.
+  // signals onto the two user-defined signals.
   switch (num) {
     case SignalType::kThreadSuspend:
       return SIGUSR1;
@@ -180,7 +197,17 @@ int GetSystemSignal(SignalType num) {
 }
 
 SignalType GetSystemSignalType(int num) {
-#if defined(__APPLE__) || defined(__SWITCH__) || defined(__PS4__)
+#if defined(__PS4__)
+  switch (num) {
+    case kPs4SignalSuspend:
+      return SignalType::kThreadSuspend;
+    case kPs4SignalUserCallback:
+      return SignalType::kThreadUserCallback;
+    default:
+      assert_unhandled_case(num);
+      return SignalType::kThreadSuspend;
+  }
+#elif defined(__APPLE__) || defined(__SWITCH__)
   switch (num) {
     case SIGUSR1:
       return SignalType::kThreadSuspend;

@@ -434,8 +434,39 @@ int ConnectLogNetwork(const std::string& target) {
 spdlog::sink_ptr g_network_sink;
 #endif
 
+#ifdef __PS4__
+// mk9-lauta (2026-12-17): warnings and errors also go to the boot trace (SMW's crash logger, <app folder>/
+// boot-trace.log), written at once: the system ends a crashed app before the log file's buffer is flushed.
+}  // namespace
+extern "C" void ps4_boot_trace(const char* stage);
+namespace {
+class Ps4BootTraceSink final : public spdlog::sinks::base_sink<std::mutex> {
+ protected:
+  void sink_it_(const spdlog::details::log_msg& msg) override {
+    spdlog::memory_buf_t formatted;
+    formatter_->format(msg, formatted);
+    formatted.push_back('\0');
+    ps4_boot_trace(formatted.data());
+  }
+  void flush_() override {}
+};
+
+spdlog::sink_ptr Ps4TraceSink() {
+  static spdlog::sink_ptr sink = [] {
+    auto s = std::make_shared<Ps4BootTraceSink>();
+    s->set_level(spdlog::level::warn);
+    s->set_pattern("[%l] [%n] %v");
+    return spdlog::sink_ptr(s);
+  }();
+  return sink;
+}
+#endif
+
 std::vector<spdlog::sink_ptr> BuildDefaultSinks() {
   std::vector<spdlog::sink_ptr> sinks;
+#ifdef __PS4__
+  sinks.push_back(Ps4TraceSink());
+#endif
   if (g_early_sink)
     sinks.push_back(g_early_sink);
   if (g_console_sink)

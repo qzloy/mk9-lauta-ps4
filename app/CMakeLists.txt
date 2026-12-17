@@ -232,6 +232,9 @@ set_source_files_properties(src/cpu/sa2_enhancements.cpp PROPERTIES
     COMPILE_DEFINITIONS "SA2_BUILD_FLAVOR=\"${MK9_BUILD_FLAVOR}\"")
 
 # Link the SDK. Stage 3 draws with ReXGlue's Xenos GPU emulation; the native renderer replaces it in stage 4.
+# mk9-lauta (2026-12-17): the PS4's folder for settings, logs, crash logs and the game files (game_root), reachable
+# over FTP (cmake/rexglue_ps4.cmake).
+set(REXGLUE_PS4_DATA_DIR "/data/mk9-lauta")
 rexglue_setup_target(mk9 GPU_PLUGINS xenos)
 
 # mk9-nx (2026-10-24): the SDK's FFmpeg (its WMV3 decoder) for the cutscenes: src/mk9_movie.cpp.
@@ -341,10 +344,6 @@ elseif(UNIX AND NOT APPLE AND NOT REXGLUE_PLATFORM_SWITCH)
 endif()
 # An emulator (Eden, Ryujinx) starts NROs without argv[0]: the SDK then takes the NRO's usual place on the SD for its
 # folder (sdk/src/core/filesystem_posix.cpp, from banjo-nx through sa2-nx). hbloader on the console always passes argv[0].
-# mk9-lauta (2026-12-17): the PS4's folder for settings, logs and the game files (game_root), reachable over FTP.
-if(REXGLUE_PLATFORM_PS4 AND TARGET rexcore)
-    target_compile_definitions(rexcore PRIVATE REX_PS4_DATA_DIR="/data/mk9-lauta")
-endif()
 if(REXGLUE_PLATFORM_SWITCH AND TARGET rexcore)
     target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/mk9-nx/mk9-nx.nro")
 endif()

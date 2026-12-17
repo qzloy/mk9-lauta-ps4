@@ -485,7 +485,11 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
   } else if (original->sa_handler != SIG_DFL && original->sa_handler != SIG_IGN && original->sa_handler) {
     original->sa_handler(signal_number);
   }
-  signal(signal_number, SIG_DFL);
+  // Not signal(): musl's (in OpenOrbis' libc.a) passes Linux sigaction flags to libkernel.
+  struct sigaction default_action;
+  std::memset(&default_action, 0, sizeof(default_action));
+  default_action.sa_handler = SIG_DFL;
+  sigaction(signal_number, &default_action, nullptr);
 #endif
 }
 
@@ -496,6 +500,11 @@ void ExceptionHandler::Install(Handler fn, void* data) {
     std::memset(&signal_handler, 0, sizeof(signal_handler));
     signal_handler.sa_sigaction = ExceptionHandlerCallback;
     signal_handler.sa_flags = SA_SIGINFO;
+#if REX_PLATFORM_PS4
+    // On the stack SMW's runtime gives every thread for this (ps4_install_signal_stack), so a stack overflow still
+    // reaches a handler.
+    signal_handler.sa_flags |= SA_ONSTACK;
+#endif
 
     if (sigaction(SIGILL, &signal_handler, &original_sigill_handler_) != 0) {
       assert_always("Failed to install new SIGILL handler");

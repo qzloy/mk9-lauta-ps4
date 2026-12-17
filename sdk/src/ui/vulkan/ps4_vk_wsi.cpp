@@ -17,6 +17,7 @@
  * replaced it), and the flip runs on the GPU behind the frame's commands.
  */
 
+#include <rex/platform/ps4_trace.h>
 #include <rex/platform.h>
 
 #if REX_PLATFORM_PS4
@@ -93,7 +94,9 @@ bool open_video_out() {
   if (g_video >= 0) {
     return true;
   }
+  REX_PS4_TRACE("wsi: sceVideoOutOpen");
   g_video = sceVideoOutOpen(0xFF, 0, 0, nullptr);  // ORBIS_VIDEO_USER_MAIN, main bus
+  REX_PS4_TRACE("wsi: sceVideoOutOpen -> 0x%x", unsigned(g_video));
   if (g_video < 0) {
     REXLOG_ERROR("ps4/wsi: sceVideoOutOpen failed: {:X}", unsigned(g_video));
     return false;
@@ -157,7 +160,9 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateInstance(const VkInstanceCreateInfo* info, 
                        {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME});
   copy.enabledExtensionCount = uint32_t(names.size());
   copy.ppEnabledExtensionNames = names.data();
+  REX_PS4_TRACE("wsi: vkCreateInstance (RADV)");
   const VkResult r = real(&copy, alloc, instance);
+  REX_PS4_TRACE("wsi: vkCreateInstance -> %d", int(r));
   if (r == VK_SUCCESS) {
     g_instance = *instance;
   }
@@ -183,7 +188,9 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice physical, const VkD
   copy.enabledExtensionCount = uint32_t(names.size());
   copy.ppEnabledExtensionNames = names.data();
   g_physical = physical;
+  REX_PS4_TRACE("wsi: vkCreateDevice");
   const VkResult r = real(physical, &copy, alloc, device);
+  REX_PS4_TRACE("wsi: vkCreateDevice -> %d", int(r));
   if (r == VK_SUCCESS) {
     g_device = *device;
   }
@@ -290,6 +297,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateSwapchainKHR(VkDevice device, const VkSwapc
   if (!open_video_out()) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
+  REX_PS4_TRACE("wsi: vkCreateSwapchainKHR");
   auto sc = new Swapchain();
   sc->device = device;
   sc->image_count = std::clamp<uint32_t>(info->minImageCount, 2, kMaxImages);
@@ -362,6 +370,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateSwapchainKHR(VkDevice device, const VkSwapc
   REXLOG_INFO("ps4/wsi: swapchain of {} images {}x{} pitch {}, buffers {}+, {} flips", sc->image_count, kScreenWidth,
               kScreenHeight, pitch, sc->first_buffer,
               sc->flip_mode == ORBIS_VIDEO_OUT_FLIP_VSYNC ? "vsync" : "hsync");
+  REX_PS4_TRACE("wsi: swapchain of %u images, pitch %u", sc->image_count, pitch);
   *swapchain = reinterpret_cast<VkSwapchainKHR>(sc);
   return VK_SUCCESS;
 }
@@ -452,6 +461,7 @@ VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue queue, const VkPresentInf
       r = sceVideoOutSubmitFlip(g_video, int(buffer), sc->flip_mode, arg);
     }
     if (r < 0) {
+      REX_PS4_TRACE("wsi: flip failed: 0x%x", unsigned(r));
       REXLOG_ERROR("ps4/wsi: flip failed: {:X}", unsigned(r));
       result = VK_ERROR_SURFACE_LOST_KHR;
     } else {
@@ -461,6 +471,7 @@ VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue queue, const VkPresentInf
         sceSystemServiceHideSplashScreen();
       }
       if (n <= 3) {
+        REX_PS4_TRACE("wsi: flip %llu (%s)", static_cast<unsigned long long>(n), gpu_flip ? "GPU-side" : "CPU wait");
         REXLOG_INFO("ps4/wsi: flip {} of buffer {} ({})", n, buffer, gpu_flip ? "GPU-side" : "CPU wait");
       }
     }

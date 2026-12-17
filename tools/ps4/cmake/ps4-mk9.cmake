@@ -36,6 +36,14 @@ list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PS4_SDK PS4_SMW)
 foreach(_lang C CXX ASM)
     string(APPEND CMAKE_${_lang}_FLAGS_INIT " -march=btver2 -ffp-contract=off -I${PS4_SDK}/sysroot/include")
 endforeach()
+# The kernel's (FreeBSD's) signal numbers and flags in place of the Linux ones in OpenOrbis' headers, in every C and
+# C++ file (sdk/include/rex/platform/ps4_signal_abi.h): with the Linux values, SIGUSR1 is the kernel's SIGBUS and
+# SIGUSR2 its SIGSYS.
+get_filename_component(_ps4_signal_abi "${CMAKE_CURRENT_LIST_DIR}/../../../sdk/include/rex/platform/ps4_signal_abi.h"
+                       ABSOLUTE)
+foreach(_lang C CXX)
+    string(APPEND CMAKE_${_lang}_FLAGS_INIT " -include ${_ps4_signal_abi}")
+endforeach()
 
 # SMW's eboot set-up: the top-level CMakeLists includes it right after its project(), once the languages are enabled
 # (it needs the compilers and edits CMAKE_EXE_LINKER_FLAGS, which only exists from then on):

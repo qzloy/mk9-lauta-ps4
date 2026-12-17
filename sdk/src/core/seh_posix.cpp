@@ -105,7 +105,7 @@ void seh_initialize() {
     return;  // Already initialized
   }
 
-  struct sigaction sa;
+  struct sigaction sa{};
   sa.sa_sigaction = signal_handler;
   sigemptyset(&sa.sa_mask);
   sa.sa_flags = SA_SIGINFO | SA_NODEFER;  // SA_NODEFER allows re-entry for nested exceptions

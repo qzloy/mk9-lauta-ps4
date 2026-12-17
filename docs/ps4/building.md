@@ -72,7 +72,7 @@ PS4_TITLE_ID=RXSM00001 PS4_TITLE="ReXGlue PS4 smoke test" PS4_LABEL=REXPS4SMOKE0
   tools/ps4/make-pkg.sh out/ps4-smoke/rexps4smoke_eboot/eboot.bin
 ```
 
-Its log goes to `/data/rexps4smoke`.
+Its log, `boot-trace.log` and `crash.log` go to `/data/rexps4smoke`.
 
 ## The game
 
@@ -95,9 +95,11 @@ Its log goes to `/data/rexps4smoke`.
 4. **On the console (FTP):**
    - `/data/mk9-lauta/game_root/`: your extracted disc, with `default.xex` (without `$SystemUpdate`).
    - `/data/mk9-lauta/`: `mk9.toml` (written on the first start, the player's settings) and the game's logs.
-   - `/data/SMW/crash.log` and `/data/SMW/boot-trace.log`: SMW's crash logger, which the port uses as it is. The
-     addresses map to source lines with `llvm-symbolizer` against `out/ps4/mk9_eboot/mk9.oelf`, which has line
-     tables.
+   - `/data/mk9-lauta/boot-trace.log` and `crash.log`: SMW's crash logger, built with the app's folder in place of
+     SMW's own `/data/SMW` (`REXGLUE_PS4_DATA_DIR`, `sdk/cmake/rexglue_ps4.cmake`). The boot trace has the startup
+     steps (`REX_PS4_TRACE`) and every warning and error of the log, written at once. The addresses in `crash.log`
+     map to source lines with `llvm-symbolizer` against `out/ps4/mk9_eboot/mk9.oelf`, which has line tables.
+   - `/data/Crema/gpu/`: RADV's own logs (`radv-ps4.log`, GPU faults and hangs).
 
 Fixed settings for the PS4 are compiled in from `app/mk9_ps4_defaults.toml` (Xenos GPU, DualShock 4 input, logging to
 a file). The player's template is `app/mk9_ps4.toml`.
@@ -108,6 +110,9 @@ a file). The player's template is `app/mk9_ps4.toml`.
 - Guest memory maps the same direct memory at several addresses (the 360's mirrors of physical memory). If Orbis
   refuses the second mapping, `RexGmCommit` logs the view that failed.
 - Orbis' page size is taken as 16 KiB (`memory_switch.cpp`, `guest_memory_ps4.cpp`).
+- Signals: OpenOrbis' headers carry Linux signal numbers and flags, the kernel takes FreeBSD's. Every C and C++
+  file of the PS4 build force-includes `sdk/include/rex/platform/ps4_signal_abi.h`, which puts FreeBSD's in. The
+  SDK's thread signals are SIGWINCH and SIGINFO there (SIGUSR1 and SIGPROF are SMW's sampler's).
 - Protection faults may arrive as SIGBUS (FreeBSD) as well as SIGSEGV: both go to the SDK's handler. A fault the
   SDK does not handle goes on to SMW's crash logger.
 - Frame time with the emulated GPU.

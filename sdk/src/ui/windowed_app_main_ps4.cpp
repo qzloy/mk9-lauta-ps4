@@ -15,22 +15,29 @@
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/platform/ps4_trace.h>
 #include <rex/ui/windowed_app.h>
 #include <rex/ui/windowed_app_context_ps4.h>
 
 int main(int argc, char* argv[]) {
+  REX_PS4_TRACE("main: entered (%d arguments)", argc);
   auto remaining = rex::cvar::Init(argc, argv);
   rex::cvar::ApplyEnvironment();
+  REX_PS4_TRACE("main: settings read");
   rex::InitLoggingEarly();
+  REX_PS4_TRACE("main: logging started");
 
   int result;
   {
     rex::ui::PS4WindowedAppContext app_context;
     if (!app_context.Initialize()) {
+      REX_PS4_TRACE("main: app context failed");
       return EXIT_FAILURE;
     }
+    REX_PS4_TRACE("main: app context ready");
 
     std::unique_ptr<rex::ui::WindowedApp> app = rex::ui::GetWindowedAppCreator()(app_context);
+    REX_PS4_TRACE("main: app created");
 
     const auto& option_names = app->GetPositionalOptions();
     std::map<std::string, std::string> parsed;
@@ -40,11 +47,16 @@ int main(int argc, char* argv[]) {
     }
     app->SetParsedArguments(std::move(parsed));
 
+    REX_PS4_TRACE("main: app initializing");
     const bool initialized = app->OnInitialize();
     if (!initialized) {
+      REX_PS4_TRACE("main: app initialization failed (see the app's log)");
       REXLOG_ERROR("PS4: app initialization failed");
+    } else {
+      REX_PS4_TRACE("main: app initialized, main loop");
     }
     result = initialized ? app_context.RunMainMessageLoop() : EXIT_FAILURE;
+    REX_PS4_TRACE("main: main loop left (%d)", result);
 
     app->InvokeOnDestroy();
   }

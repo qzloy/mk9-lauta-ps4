@@ -19,6 +19,7 @@
 
 #include <imgui.h>
 
+#include <rex/platform/ps4_trace.h>
 #include <rex/input/input.h>
 #include <rex/input/ps4/ps4_input_driver.h>
 #include <rex/logging.h>
@@ -131,12 +132,15 @@ class SmokeApp final : public ui::WindowedApp, public ui::WindowListener {
 
   bool OnInitialize() override {
     REXLOG_INFO("smoke: start");
+    REX_PS4_TRACE("smoke: Vulkan provider");
     provider_ = ui::vulkan::VulkanProvider::Create(/*with_gpu_emulation=*/false, /*with_presentation=*/true);
     if (!provider_) {
       REXLOG_ERROR("smoke: no Vulkan provider (RADV)");
       return false;
     }
+    REX_PS4_TRACE("smoke: presenter");
     presenter_ = provider_->CreatePresenter();
+    REX_PS4_TRACE("smoke: immediate drawer");
     immediate_drawer_ = provider_->CreateImmediateDrawer();
     if (!presenter_ || !immediate_drawer_) {
       REXLOG_ERROR("smoke: no presenter or immediate drawer");
@@ -144,22 +148,28 @@ class SmokeApp final : public ui::WindowedApp, public ui::WindowListener {
     }
     immediate_drawer_->SetPresenter(presenter_.get());
 
+    REX_PS4_TRACE("smoke: window");
     window_ = ui::Window::Create(app_context(), "rexps4smoke", 1920, 1080);
     window_->AddListener(this);
     window_->Open();
+    REX_PS4_TRACE("smoke: window presenter");
     window_->SetPresenter(presenter_.get());
 
+    REX_PS4_TRACE("smoke: pad");
     pad_ = std::make_unique<input::ps4::PS4InputDriver>(window_.get(), 0);
     if (pad_->Setup() != X_STATUS_SUCCESS) {
       REXLOG_ERROR("smoke: pad setup failed");
       pad_.reset();
     }
 
+    REX_PS4_TRACE("smoke: ImGui");
     imgui_drawer_ = std::make_unique<ui::ImGuiDrawer>(window_.get(), 64);
     imgui_drawer_->SetPresenterAndImmediateDrawer(presenter_.get(), immediate_drawer_.get());
     dialog_ = std::make_unique<SmokeDialog>(imgui_drawer_.get(), presenter_.get(), pad_.get(),
                                             [this] { app_context().QuitFromUIThread(); });
+    REX_PS4_TRACE("smoke: audio thread");
     audio_ = std::thread(AudioThread);
+    REX_PS4_TRACE("smoke: ready");
     return true;
   }
 
