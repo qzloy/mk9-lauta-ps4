@@ -22,6 +22,9 @@ rexglue="${REXGLUE:-$root/sdk/out/linux-amd64/rexglue}"
 [ -f "$root/assets/game_root/default.xex" ] || { echo "assets/game_root/default.xex missing; run tools/extract_iso.py" >&2; exit 1; }
 mkdir -p "$root/out"
 cd "$root/app"
+# The loaded (decrypted, decompressed) image: tools/ro_constants.py (a post-codegen step) and the analysis tools read
+# it (mk9-lauta, 2026-12-18: without it post_codegen.py stops at ro_constants).
+export REXGLUE_DUMP_IMAGE="${REXGLUE_DUMP_IMAGE:-$root/out/default_image.bin}"
 if ! REX_MAX_JUMP_TABLE_ENTRIES=1024 "$rexglue" codegen mk9_manifest.toml > "$root/out/codegen.log" 2>&1; then
   tail -30 "$root/out/codegen.log"; echo "codegen failed, see out/codegen.log" >&2; exit 1
 fi
