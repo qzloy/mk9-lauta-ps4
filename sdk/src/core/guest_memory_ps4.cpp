@@ -344,7 +344,9 @@ uint8_t* RexGmInit(size_t size) {
   Trace("guest memory: window of 0x%zx bytes at %p", size, addr);
   g.chunk_phys.assign(size / kChunk, off_t(-1));
   g.owner.assign(size / kChunk, int8_t(-1));
-  g.access.assign(size / kPage, uint8_t(REX_GM_NONE));
+  // Read-write until told otherwise, as on Linux (views mapped read-write in full) and the Switch (AccessOf): the
+  // guest writes to pages no heap has protected (console run 6: an E0000000 page outside any allocation).
+  g.access.assign(size / kPage, uint8_t(REX_GM_WRITE));
   return g.base;
 }
 
