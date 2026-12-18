@@ -14,17 +14,15 @@
  *
  *   - The window is reserved with sceKernelReserveVirtualRange: address space only.
  *   - Commit allocates direct memory for the offsets that have none yet (one allocation per run of missing 64 KiB
- *     chunks) and maps it, MAP_FIXED, into every view that covers those offsets. The mirrors are the same physical
- *     pages: nothing is copied and nothing faults in later (the Switch maps each chunk on first touch because
- *     Horizon caps mappable memory; Orbis does not, as far as SMW's lazy mapping of 64 KiB chunks has shown).
+ *     chunks). Orbis maps a piece of direct memory at ONE address only (EBUSY otherwise; first console run of the
+ *     game), so each chunk is mapped, MAP_FIXED, into one of the views that cover it, its owner: the view that
+ *     committed it (not the raw physical view, which the physical heaps commit first). An access through another
+ *     view faults, and the exception handler moves the chunk there (RexGmFaultInOp) and retries. Nothing is copied:
+ *     the data stays in its direct memory.
  *   - Permissions are per window page in a table of our own (QueryProtect without /proc/self/maps, which Orbis lacks)
  *     and applied with sceKernelMprotect where there is backing. Pages without backing stay unmapped: an access there
  *     faults, as an access to uncommitted memory should.
  *   - Decommit only takes access away (as on Linux and the Switch): the backing is shared by the mirrors.
- *
- * To check on a console: mapping the same direct memory at several addresses (the mirrors). Orbis allows it for the
- * app's own allocations as far as is known (libkernel exports sceKernelMapDirectMemory for any range the app
- * allocated); if it does not, RexGmCommit logs the failing view and the guest stops there, not somewhere later.
  */
 #include <rex/platform.h>
 
@@ -82,6 +80,9 @@ struct State {
   std::vector<View> views;
   // Per 64 KiB chunk of the mapping's offsets: its direct memory address, or -1.
   std::vector<off_t> chunk_phys;
+  // Per 64 KiB chunk: the view it is mapped in (MapChunk), or -1.
+  std::vector<int8_t> owner;
+  size_t moves = 0;
   // Per 16 KiB page of the window: the logical access (RexGmAccess).
   std::vector<uint8_t> access;
   size_t committed = 0;
@@ -132,19 +133,37 @@ bool HasBacking(size_t offset) {
   return c < g.chunk_phys.size() && g.chunk_phys[c] >= 0;
 }
 
-// Applies the table's permissions to [p, p + len) of the window, where it has backing. Caller holds the lock.
-bool ApplyAccess(uint8_t* p, size_t len, size_t offset) {
+// The view index a window address belongs to, or -1. Caller holds the lock.
+int FindViewIndex(uint64_t window_address) {
+  for (size_t i = 0; i < g.views.size(); ++i) {
+    const uint64_t b = reinterpret_cast<uint64_t>(g.views[i].base);
+    if (window_address >= b && window_address < b + g.views[i].length) {
+      return int(i);
+    }
+  }
+  return -1;
+}
+
+uint8_t* ViewAddress(int view, size_t offset) { return g.views[view].base + (offset - g.views[view].offset); }
+
+// Applies the table's permissions to [p, p + len) of view `view`, where that view holds the backing (owns the
+// chunk). Caller holds the lock.
+bool ApplyAccess(int view, uint8_t* p, size_t len, size_t offset) {
+  auto mapped_here = [&](size_t o) {
+    const size_t c = o / kChunk;
+    return c < g.owner.size() && g.owner[c] == view;
+  };
   size_t i = 0;
   while (i < len) {
-    // A run of pages with the same access and the same backing state.
+    // A run of pages with the same access and the same mapped state.
     const size_t first = PageIndex(p + i);
     const uint8_t a = g.access[first];
-    const bool backed = HasBacking(offset + i);
+    const bool here = mapped_here(offset + i);
     size_t n = kPage;
-    while (i + n < len && g.access[PageIndex(p + i + n)] == a && HasBacking(offset + i + n) == backed) {
+    while (i + n < len && g.access[PageIndex(p + i + n)] == a && mapped_here(offset + i + n) == here) {
       n += kPage;
     }
-    if (backed) {
+    if (here) {
       g_calls.fetch_add(1, std::memory_order_relaxed);
       if (sceKernelMprotect(p + i, n, ToProt(a)) != 0) {
         return Fail(0xFFFF0010u);
@@ -155,34 +174,6 @@ bool ApplyAccess(uint8_t* p, size_t len, size_t offset) {
   return true;
 }
 
-// Maps the direct memory run [phys, phys + len) at mapping offset `offset` into every view covering it.
-bool MapIntoViews(size_t offset, size_t len, off_t phys) {
-  for (const View& v : g.views) {
-    const size_t lo = std::max(offset, v.offset);
-    const size_t hi = std::min(offset + len, v.offset + v.length);
-    if (lo >= hi) {
-      continue;
-    }
-    void* addr = v.base + (lo - v.offset);
-    g_calls.fetch_add(1, std::memory_order_relaxed);
-    const int32_t r = sceKernelMapDirectMemory(&addr, hi - lo, 0, kMapFixed, phys + off_t(lo - offset), 0);
-    if (r != 0) {
-      std::fprintf(stderr, "guest memory: mapping 0x%zX bytes of direct memory into the view at %p failed (0x%08X)\n",
-                   hi - lo, static_cast<void*>(v.base + (lo - v.offset)), uint32_t(r));
-      return Fail(uint32_t(r));
-    }
-    g.mapped += hi - lo;
-    if (!ApplyAccess(v.base + (lo - v.offset), hi - lo, lo)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// mk9-lauta (2026-12-18): the guest's mirrors map the same direct memory at several addresses, which Orbis refuses
-// (EBUSY, 0x80020010, on the second mapping; first console run of the game) unless the process has enabled direct
-// memory aliasing. sceKernelEnableDmemAliasing is only in libkernel's dmem_aliasing variants, not in the libkernel
-// every app gets, so it is looked up at run time: calling an import whose module is not loaded ends the app silently.
 void Trace(const char* format, ...) __attribute__((format(printf, 1, 2)));
 void Trace(const char* format, ...) {
   char line[256];
@@ -193,121 +184,72 @@ void Trace(const char* format, ...) {
   ps4_boot_trace(line);
 }
 
-void EnableDmemAliasing() {
-  static const char* const kModules[] = {
-      "/system/common/lib/libkernel_dmem_aliasing2.sprx",
-      "/system/common/lib/libkernel_dmem_aliasing.sprx",
-      "/system/priv/lib/libkernel_dmem_aliasing2.sprx",
-      "/system/priv/lib/libkernel_dmem_aliasing.sprx",
-  };
-  for (const char* path : kModules) {
-    int32_t start_result = 0;
-    const int32_t handle = int32_t(sceKernelLoadStartModule(path, 0, nullptr, 0, nullptr, &start_result));
-    Trace("guest memory: loading %s -> 0x%x", path, unsigned(handle));
-    if (handle < 0) {
-      continue;
+// Puts the reservation back over one chunk of a view (taking its mapping away without leaving a hole that the
+// allocator or the driver could take). Caller holds the lock.
+bool Unmap(uint8_t* p, size_t len) {
+  void* addr = p;
+  g_calls.fetch_add(1, std::memory_order_relaxed);
+  int32_t r = sceKernelReserveVirtualRange(&addr, len, kMapFixed, 0);
+  if (r != 0) {
+    sceKernelMunmap(p, len);
+    addr = p;
+    r = sceKernelReserveVirtualRange(&addr, len, kMapFixed, 0);
+  }
+  if (r != 0 || addr != p) {
+    static int reported = 0;
+    if (reported++ < 4) {
+      Trace("guest memory: unmapping %p failed (0x%08x)", static_cast<void*>(p), unsigned(r));
     }
-    void* fn = nullptr;
-    const int32_t found = sceKernelDlsym(handle, "sceKernelEnableDmemAliasing", &fn);
-    Trace("guest memory: sceKernelEnableDmemAliasing -> 0x%x (%p)", unsigned(found), fn);
-    if (found != 0 || !fn) {
-      continue;
-    }
-    const int32_t enabled = reinterpret_cast<int32_t (*)()>(fn)();
-    Trace("guest memory: direct memory aliasing enabled -> 0x%x", unsigned(enabled));
-    if (enabled == 0) {
-      return;
-    }
+    return Fail(uint32_t(r));
   }
-  Trace("guest memory: direct memory aliasing NOT enabled: the guest's mirrors will fail to map");
-}
-
-}  // namespace
-
-extern "C" {
-
-uint8_t* RexGmInit(size_t size) {
-  std::lock_guard<std::mutex> l(g.lock);
-  if (g.base) {
-    return g.base;
-  }
-  EnableDmemAliasing();
-  size = (size + kChunk - 1) & ~(kChunk - 1);
-  void* addr = nullptr;
-  const int32_t r = sceKernelReserveVirtualRange(&addr, size, 0, 0x200000);
-  if (r != 0 || !addr) {
-    Fail(uint32_t(r));
-    return nullptr;
-  }
-  g.base = static_cast<uint8_t*>(addr);
-  g.size = size;
-  g.chunk_phys.assign(size / kChunk, off_t(-1));
-  g.access.assign(size / kPage, uint8_t(REX_GM_NONE));
-  return g.base;
-}
-
-void RexGmShutdown(void) {
-  std::lock_guard<std::mutex> l(g.lock);
-  if (!g.base) {
-    return;
-  }
-  sceKernelMunmap(g.base, g.size);
-  for (const auto& [phys, len] : g.allocations) {
-    sceKernelReleaseDirectMemory(phys, len);
-  }
-  g.allocations.clear();
-  g.views.clear();
-  g.chunk_phys.clear();
-  g.access.clear();
-  g.base = nullptr;
-  g.size = 0;
-  g.committed = g.chunks = g.mapped = 0;
-}
-
-uint8_t* RexGmBase(void) { return g.base; }
-
-size_t RexGmSize(void) { return g.size; }
-
-bool RexGmWindowToOffset(uint64_t window_address, size_t* offset_out) {
-  std::lock_guard<std::mutex> l(g.lock);
-  const View* v = FindView(window_address);
-  if (!v) {
-    return false;
-  }
-  *offset_out = v->offset + size_t(window_address - reinterpret_cast<uint64_t>(v->base));
   return true;
 }
 
-bool RexGmAddView(uint8_t* base, size_t offset, size_t length) {
-  std::lock_guard<std::mutex> l(g.lock);
-  if (!g.base || base < g.base || base + length > g.base + g.size || (offset % kChunk) != 0 ||
-      (reinterpret_cast<uintptr_t>(base) % kChunk) != 0) {
-    return Fail(0xFFFF0011u);
+// Moves the mapping of chunk `c` into view `view` (which must cover it). Caller holds the lock.
+//
+// Orbis maps a piece of direct memory at one address only (a second mapping fails with EBUSY, 0x80020010: first
+// console run of the game; the aliasing switch, sceKernelEnableDmemAliasing, lives in libkernel_dmem_aliasing*.sprx,
+// which retail firmware does not have for apps). So each 64 KiB chunk is mapped in ONE of the views that cover it,
+// its owner, and an access through another view faults and moves it there (RexGmFaultInOp). The views are mirrors
+// of the same memory on the Xbox 360, so nothing is lost: the data stays in the direct memory, only its address
+// changes.
+bool MapChunk(size_t c, int view) {
+  const int old = g.owner[c];
+  if (old == view) {
+    return true;
   }
-  g.views.push_back({base, offset, length});
-  // What is already committed shows up in the new view at once.
-  for (size_t o = offset; o < offset + length;) {
-    if (!HasBacking(o)) {
-      o += kChunk;
-      continue;
-    }
-    // One chunk at a time: neighbouring chunks need not be neighbours in direct memory.
-    void* addr = base + (o - offset);
-    if (sceKernelMapDirectMemory(&addr, kChunk, 0, kMapFixed, g.chunk_phys[o / kChunk], 0) != 0) {
-      return Fail(0xFFFF0012u);
-    }
-    g.mapped += kChunk;
-    if (!ApplyAccess(base + (o - offset), kChunk, o)) {
+  const size_t offset = c * kChunk;
+  if (old >= 0) {
+    if (!Unmap(ViewAddress(old, offset), kChunk)) {
       return false;
     }
-    o += kChunk;
+    g.owner[c] = -1;
+    g.mapped -= kChunk;
   }
-  return true;
+  void* addr = ViewAddress(view, offset);
+  g_calls.fetch_add(1, std::memory_order_relaxed);
+  const int32_t r = sceKernelMapDirectMemory(&addr, kChunk, 0, kMapFixed, g.chunk_phys[c], 0);
+  if (r != 0) {
+    static int reported = 0;
+    if (reported++ < 8) {
+      Trace("guest memory: mapping chunk 0x%zx into the view at %p failed (0x%08x)", offset,
+            static_cast<void*>(g.views[view].base), unsigned(r));
+    }
+    return Fail(uint32_t(r));
+  }
+  g.owner[c] = int8_t(view);
+  g.mapped += kChunk;
+  g.moves += old >= 0;
+  return ApplyAccess(view, ViewAddress(view, offset), kChunk, offset);
 }
 
-bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
-  (void)access;  // the caller sets the view's permission with RexGmProtect right after
-  std::lock_guard<std::mutex> l(g.lock);
+// Whether commits through this view should take the chunks: not the raw physical view (the physical heaps commit
+// it first, then the 0xA0000000/0xC0000000/0xE0000000 view the guest uses) nor the GPU writeback view.
+bool TakesOwnershipOnCommit(int view) {
+  return view >= 0 && g.views[view].base != g.base + 0x100000000ull && g.views[view].base != g.base + 0x7F000000ull;
+}
+
+bool CommitLocked(size_t offset, size_t length, int view) {
   if (!g.base) {
     return Fail(0xFFFF0013u);
   }
@@ -344,18 +286,112 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
     }
     g.committed += run;
     g.chunks += n;
-    if (!MapIntoViews(c * kChunk, run, phys)) {
-      return false;
-    }
     c += n;
   }
+  if (TakesOwnershipOnCommit(view)) {
+    for (size_t c = first; c < last; ++c) {
+      if (!MapChunk(c, view)) {
+        return false;
+      }
+    }
+  }
   return true;
+}
+
+}  // namespace
+
+extern "C" {
+
+uint8_t* RexGmInit(size_t size) {
+  std::lock_guard<std::mutex> l(g.lock);
+  if (g.base) {
+    return g.base;
+  }
+  size = (size + kChunk - 1) & ~(kChunk - 1);
+  void* addr = nullptr;
+  const int32_t r = sceKernelReserveVirtualRange(&addr, size, 0, 0x200000);
+  if (r != 0 || !addr) {
+    Fail(uint32_t(r));
+    return nullptr;
+  }
+  g.base = static_cast<uint8_t*>(addr);
+  g.size = size;
+  g.chunk_phys.assign(size / kChunk, off_t(-1));
+  g.owner.assign(size / kChunk, int8_t(-1));
+  g.access.assign(size / kPage, uint8_t(REX_GM_NONE));
+  return g.base;
+}
+
+void RexGmShutdown(void) {
+  std::lock_guard<std::mutex> l(g.lock);
+  if (!g.base) {
+    return;
+  }
+  sceKernelMunmap(g.base, g.size);
+  for (const auto& [phys, len] : g.allocations) {
+    sceKernelReleaseDirectMemory(phys, len);
+  }
+  g.allocations.clear();
+  g.views.clear();
+  g.chunk_phys.clear();
+  g.owner.clear();
+  g.access.clear();
+  g.base = nullptr;
+  g.size = 0;
+  g.committed = g.chunks = g.mapped = 0;
+}
+
+uint8_t* RexGmBase(void) { return g.base; }
+
+size_t RexGmSize(void) { return g.size; }
+
+bool RexGmWindowToOffset(uint64_t window_address, size_t* offset_out) {
+  std::lock_guard<std::mutex> l(g.lock);
+  const View* v = FindView(window_address);
+  if (!v) {
+    return false;
+  }
+  *offset_out = v->offset + size_t(window_address - reinterpret_cast<uint64_t>(v->base));
+  return true;
+}
+
+bool RexGmAddView(uint8_t* base, size_t offset, size_t length) {
+  std::lock_guard<std::mutex> l(g.lock);
+  if (!g.base || base < g.base || base + length > g.base + g.size || (offset % kChunk) != 0 ||
+      (reinterpret_cast<uintptr_t>(base) % kChunk) != 0) {
+    return Fail(0xFFFF0011u);
+  }
+  if (g.views.size() >= 64) {
+    return Fail(0xFFFF0017u);
+  }
+  // Nothing is mapped into it here: committed chunks come into a view when it commits them or faults on them.
+  g.views.push_back({base, offset, length});
+  return true;
+}
+
+bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
+  (void)access;  // the caller sets the view's permission with RexGmProtect right after
+  std::lock_guard<std::mutex> l(g.lock);
+  return CommitLocked(offset, length, -1);
+}
+
+// PS4: commits through a window address, so that the committing view gets the chunks (memory_switch.cpp).
+bool RexGmCommitAt(uint64_t window_address, size_t length, RexGmAccess access) {
+  (void)access;
+  std::lock_guard<std::mutex> l(g.lock);
+  const int view = FindViewIndex(window_address);
+  if (view < 0) {
+    return Fail(0xFFFF0018u);
+  }
+  const View& v = g.views[view];
+  return CommitLocked(v.offset + size_t(window_address - reinterpret_cast<uint64_t>(v.base)), length, view);
 }
 
 bool RexGmDecommit(size_t offset, size_t length) {
   // Access goes, backing stays: the mirrors share it (see the top of the file).
   std::lock_guard<std::mutex> l(g.lock);
-  for (const View& v : g.views) {
+  for (size_t i = 0; i < g.views.size(); ++i) {
+    const View& v = g.views[i];
     const size_t lo = std::max(offset, v.offset);
     const size_t hi = std::min(offset + length, v.offset + v.length);
     if (lo >= hi) {
@@ -363,17 +399,43 @@ bool RexGmDecommit(size_t offset, size_t length) {
     }
     uint8_t* p = v.base + (lo - v.offset);
     std::fill_n(g.access.begin() + PageIndex(p), (hi - lo) / kPage, uint8_t(REX_GM_NONE));
-    if (!ApplyAccess(p, hi - lo, lo)) {
+    if (!ApplyAccess(int(i), p, hi - lo, lo)) {
       return false;
     }
   }
   return true;
 }
 
-bool RexGmFaultIn(uint64_t window_address) {
-  // Nothing is mapped lazily on the PS4: a fault in the window is a real one (a watch, MMIO or a bad access).
-  (void)window_address;
-  return false;
+bool RexGmFaultIn(uint64_t window_address) { return RexGmFaultInOp(window_address, false); }
+
+// PS4: called by the exception handler first. True if the access can be retried: the chunk was committed but mapped
+// in another view (it is moved here), or another thread moved it here meanwhile. False for a real fault (no backing,
+// no access, a watch: the page's permission refuses the operation), which then goes to the handlers.
+bool RexGmFaultInOp(uint64_t window_address, bool is_write) {
+  std::lock_guard<std::mutex> l(g.lock);
+  if (!g.base || window_address < uint64_t(reinterpret_cast<uintptr_t>(g.base)) ||
+      window_address >= uint64_t(reinterpret_cast<uintptr_t>(g.base)) + g.size) {
+    return false;
+  }
+  const int view = FindViewIndex(window_address);
+  if (view < 0) {
+    return false;
+  }
+  const View& v = g.views[view];
+  const size_t offset = v.offset + size_t(window_address - reinterpret_cast<uint64_t>(v.base));
+  if (!HasBacking(offset)) {
+    return false;
+  }
+  const uint8_t a = g.access[PageIndex(reinterpret_cast<uint8_t*>(window_address))];
+  if (a == REX_GM_NONE) {
+    return false;
+  }
+  const size_t c = offset / kChunk;
+  if (g.owner[c] == view) {
+    // Already here: retry only if the permission allows it (a race with another thread's move).
+    return a == REX_GM_WRITE || !is_write;
+  }
+  return MapChunk(c, view);
 }
 
 bool RexGmProtect(uint8_t* address, size_t length, RexGmAccess access, RexGmAccess* out_old) {
@@ -387,11 +449,12 @@ bool RexGmProtect(uint8_t* address, size_t length, RexGmAccess access, RexGmAcce
     *out_old = static_cast<RexGmAccess>(g.access[PageIndex(p)]);
   }
   std::fill_n(g.access.begin() + PageIndex(p), len / kPage, uint8_t(access));
-  const View* v = FindView(reinterpret_cast<uint64_t>(p));
-  if (!v) {
+  const int view = FindViewIndex(reinterpret_cast<uint64_t>(p));
+  if (view < 0) {
     return true;  // outside every view: only the table (nothing can be mapped there)
   }
-  return ApplyAccess(p, len, v->offset + size_t(p - v->base));
+  const View& v = g.views[view];
+  return ApplyAccess(view, p, len, v.offset + size_t(p - v.base));
 }
 
 bool RexGmQueryProtect(uint8_t* address, size_t* length, RexGmAccess* out_access) {
@@ -432,8 +495,8 @@ int RexGmProtectionMode(void) { return 1; }  // real permissions
 uint32_t RexGmLastResult(void) { return g.last_result; }
 
 size_t RexGmSvcState(char* out, size_t cap) {
-  const int n = std::snprintf(out, cap, "guest memory: %llu kernel calls, %llu failed",
-                              (unsigned long long)g_calls.load(), (unsigned long long)g_failures.load());
+  const int n = std::snprintf(out, cap, "guest memory: %llu kernel calls, %llu failed, %zu moves between views",
+                              (unsigned long long)g_calls.load(), (unsigned long long)g_failures.load(), g.moves);
   return n < 0 ? 0 : std::min(size_t(n), cap);
 }
 

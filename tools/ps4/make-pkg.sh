@@ -7,6 +7,7 @@
 #   PS4_TITLE     default "Mortal Kombat Komplete Edition (mk9-lauta)"
 #   PS4_VERSION   default 01.00 (XX.YY)
 #   PS4_LABEL     default MK9LAUTAPS4 (content label, 16 characters at most, A-Z and 0-9)
+#   PS4_PKG_NAME  default MK9-Lauta-PS4: the package is written as <PS4_PKG_NAME>_v<PS4_VERSION>.pkg
 #   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG, WebP...; any size and shape: the
 #                 middle square is cropped and scaled to 512x512)
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
@@ -30,6 +31,7 @@ TITLE_ID="${PS4_TITLE_ID:-MKLT00001}"
 TITLE="${PS4_TITLE:-Mortal Kombat Komplete Edition (mk9-lauta)}"
 VERSION="${PS4_VERSION:-01.00}"
 LABEL="${PS4_LABEL:-MK9LAUTAPS4}"
+PKG_NAME="${PS4_PKG_NAME:-MK9-Lauta-PS4}"
 ICON="$(readlink -m "${PS4_ICON:-$REPO/app/icon.jpg}")"
 BACKGROUND="$(readlink -m "${PS4_BACKGROUND:-$ICON}")"
 [ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
@@ -77,4 +79,9 @@ PY
 # PkgTool's pkg_build crashes ("Sequence contains no elements") on empty folders.
 find "$STAGE" -type d -empty -delete
 SFO_STYLE=plain NO_RIGHT_SPRX=1 DOLPHIN_PS4_MODULES_DIR=/nonexistent PS4_BUILD_ROOT="${PS4_BUILD_ROOT:-/nonexistent}" \
-    bash "$PS4_SMW/scripts/make-pkg.sh" "$STAGE" "$TITLE_ID" "$TITLE" "$VERSION" "$LABEL" "$OUT" | tail -1
+    bash "$PS4_SMW/scripts/make-pkg.sh" "$STAGE" "$TITLE_ID" "$TITLE" "$VERSION" "$LABEL" "$OUT" > "$STAGE.out"
+BUILT="$(tail -1 "$STAGE.out")"; rm -f "$STAGE.out"
+# A readable file name with the version; the content ID stays inside the package.
+FRIENDLY="$OUT/${PKG_NAME}_v${VERSION}.pkg"
+mv -f "$BUILT" "$FRIENDLY"
+echo "$FRIENDLY"

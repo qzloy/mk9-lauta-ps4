@@ -72,6 +72,10 @@ static uint8_t* Ps4Xmm(mcontext_t& mc) {
 // This can be as large as needed, but isn't often needed.
 // As we will be sometimes firing many exceptions we want to avoid having to
 // scan the table too much or invoke many custom handlers.
+#if REX_PLATFORM_PS4
+extern "C" bool RexGmFaultInOp(uint64_t window_address, bool is_write);
+#endif
+
 constexpr size_t kMaxHandlerCount = 8;
 
 // All custom handlers, left-aligned and null terminated.
@@ -87,6 +91,16 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
   // Linux's mcontext_t is a large struct; bind by reference to avoid copying it
   // inside the signal handler.
   mcontext_t& mcontext = reinterpret_cast<ucontext_t*>(signal_context)->uc_mcontext;
+#endif
+
+#if REX_PLATFORM_PS4
+  // A guest chunk mapped in another view (no mirrors on Orbis, guest_memory_ps4.cpp): moved here, then retried.
+  constexpr uint64_t kPs4FaultWrite = UINT64_C(1) << 1;
+  if ((signal_number == SIGSEGV || signal_number == SIGBUS) && signal_info &&
+      RexGmFaultInOp(reinterpret_cast<uint64_t>(signal_info->si_addr),
+                     (uint64_t(mcontext.mc_err) & kPs4FaultWrite) != 0)) {
+    return;
+  }
 #endif
 
   HostThreadContext thread_context;

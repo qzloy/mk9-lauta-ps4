@@ -128,6 +128,11 @@ bool RexGmDecommit(size_t offset, size_t length);
  */
 bool RexGmFaultIn(uint64_t window_address);
 
+/* PS4 only (guest_memory_ps4.cpp): commit through a window address, so that the committing view maps the chunks,
+ * and the fault hook that moves a chunk into the view an access came through. */
+bool RexGmCommitAt(uint64_t window_address, size_t length, RexGmAccess access);
+bool RexGmFaultInOp(uint64_t window_address, bool is_write);
+
 /**
  * Changes the logical permissions of a range of the window.
  *

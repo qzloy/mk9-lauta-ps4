@@ -156,7 +156,12 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
     return nullptr;
   }
 
+#if REX_PLATFORM_PS4
+  // The committing view maps the chunks (guest_memory_ps4.cpp: no mirrors on Orbis).
+  if (!RexGmCommitAt(reinterpret_cast<uint64_t>(base_address), length, ToGm(access))) {
+#else
   if (!RexGmCommit(offset, length, ToGm(access))) {
+#endif
     // This is the message that fires if Horizon's mapping ceiling is hit, so it
     // carries everything needed to tell which of the three ran out.
     // The real ceiling is the process limit on mappable memory
