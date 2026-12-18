@@ -527,6 +527,9 @@ endif()
 option(MK9_RENUT_RENDERER "Link Renut's Direct3D-level renderer (sa2_renderer = renut)" ${_mk9_renut_default})
 if(MK9_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mk9_renut_gpu.cmake")
+else()
+    # The read-only constant check's two symbols, otherwise in Renut's sa2_compat.cpp (src/mk9_ro_check.cpp).
+    target_sources(mk9 PRIVATE src/mk9_ro_check.cpp)
 endif()
 
 # --- PS4 (mk9-lauta, 2026-12-17) ------------------------------------------------------------------------------------
@@ -536,12 +539,21 @@ endif()
 #         -DREXGLUE_ENABLE_TRACY=OFF
 #   ninja -C out/ps4 mk9_eboot && tools/ps4/make-pkg.sh out/ps4/mk9_eboot/eboot.bin
 if(REXGLUE_PLATFORM_PS4)
-    # mk9_register.cpp: one generated function of ~40,000 SetFunction calls that runs once (as on the Switch).
+    # mk9_register.cpp: one generated function of ~40,000 SetFunction calls that runs once (as on the Switch). Without
+    # the precompiled header, which clang (unlike GCC) refuses to use at another optimisation level.
     set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/mk9_register.cpp" APPEND PROPERTY
                  COMPILE_OPTIONS -O0)
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/mk9_register.cpp" PROPERTY
+                 SKIP_PRECOMPILE_HEADERS ON)
     target_compile_definitions(mk9 PRIVATE XXH_FORCE_MEMORY_ACCESS=0)
     # Line tables, so crash.log's addresses (SMW's crash logger) map to source lines against the kept ELF.
     target_compile_options(mk9 PRIVATE -gline-tables-only)
+    # The Switch's patched NVK hooks (weak; src/me/native/sa2_native_draws.cpp, renut_engine/gpu/banjo_renut_tuning.cpp):
+    # nothing provides them here, and create-fself refuses an import no module has. Address 0, so the code's own
+    # "is it there" checks still see none (ld.lld is called directly: no -Wl,).
+    foreach(_hook nvk_switch_set4 nvk_switch_draw nvk_switch_dibujo vk_switch_preload_pipeline)
+        target_link_options(mk9 PRIVATE --defsym=${_hook}=0)
+    endforeach()
 
     # Fixed settings compiled in, and the player's mk9.toml written to /data/mk9-lauta when missing.
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mk9_ps4_defaults.toml" MK9_BUILTIN_CONFIG)
