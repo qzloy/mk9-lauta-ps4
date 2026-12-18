@@ -10,6 +10,8 @@
 #   PS4_PKG_NAME  default MK9-Lauta-PS4: the package is written as <PS4_PKG_NAME>_v<PS4_VERSION>.pkg
 #   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG, WebP...; any size and shape: the
 #                 middle square is cropped and scaled to 512x512)
+#   PS4_SPLASH    optional: the picture shown full screen while the app starts (sce_sys/pic0.png, cropped to 16:9 and
+#                 scaled to 1920x1080). Without it the system shows the icon there.
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
 #                 scaled to 1920x1080; a square picture is shown whole, centred on a dark ground made from it)
 #
@@ -36,6 +38,8 @@ ICON="$(readlink -m "${PS4_ICON:-$REPO/app/icon.jpg}")"
 BACKGROUND="$(readlink -m "${PS4_BACKGROUND:-$ICON}")"
 [ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
 [ -f "$ICON" ] || { echo "missing icon picture $ICON" >&2; exit 1; }
+SPLASH="${PS4_SPLASH:+$(readlink -m "$PS4_SPLASH")}"
+[ -z "$SPLASH" ] || [ -f "$SPLASH" ] || { echo "missing splash picture $SPLASH" >&2; exit 1; }
 [ -f "$BACKGROUND" ] || { echo "missing background picture $BACKGROUND" >&2; exit 1; }
 
 mkdir -p "$OUT"
@@ -44,10 +48,10 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/sce_sys"
 cp "$EBOOT" "$STAGE/eboot.bin"
 # icon0.png 512x512 and pic1.png 1920x1080 (the background while the app is selected).
-python3 - "$ICON" "$BACKGROUND" "$STAGE/sce_sys" <<'PY'
+python3 - "$ICON" "$BACKGROUND" "$STAGE/sce_sys" "$SPLASH" <<'PY'
 import sys
 from PIL import Image, ImageFilter, ImageOps
-icon_src, bg_src, out = sys.argv[1:4]
+icon_src, bg_src, out, splash_src = sys.argv[1:5]
 
 def crop_to(im, ratio):  # the middle of the picture at width/height = ratio
     w, h = im.size
@@ -74,6 +78,9 @@ else:  # square or tall: shown whole, on a blurred, darkened fill of itself
     pic.paste(whole, ((1920 - whole.width) // 2, (1080 - whole.height) // 2))
 pic.save(f"{out}/pic1.png")
 print(f"icon {icon_src} -> icon0.png 512x512, background {bg_src} -> pic1.png 1920x1080")
+if splash_src:
+    crop_to(load(splash_src), 16 / 9).resize((1920, 1080), Image.LANCZOS).save(f"{out}/pic0.png")
+    print(f"splash {splash_src} -> pic0.png 1920x1080")
 PY
 
 # PkgTool's pkg_build crashes ("Sequence contains no elements") on empty folders.

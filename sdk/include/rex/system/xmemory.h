@@ -22,6 +22,10 @@
 #include <rex/system/mmio_handler.h>
 #include <rex/thread/mutex.h>
 
+#if REX_PLATFORM_PS4
+extern "C" uint8_t* RexGmPhysicalHost(uint8_t* raw_host_address) noexcept;
+#endif
+
 namespace rex::stream {
 class ByteStream;
 }  // namespace rex::stream
@@ -437,7 +441,12 @@ class Memory {
   // Note that the contents at the specified host address are big-endian.
   template <typename T = uint8_t*>
   inline T TranslatePhysical(uint32_t guest_address) const {
+#if REX_PLATFORM_PS4
+    // No mirrors on Orbis (guest_memory_ps4.cpp): where the guest's physical view holds the page, use it there.
+    return reinterpret_cast<T>(RexGmPhysicalHost(physical_membase_ + (guest_address & 0x1FFFFFFF)));
+#else
     return reinterpret_cast<T>(physical_membase_ + (guest_address & 0x1FFFFFFF));
+#endif
   }
 
   // Translates a host address to a guest virtual address.

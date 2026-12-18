@@ -239,7 +239,14 @@ bool MapChunk(size_t c, int view) {
   }
   g.owner[c] = int8_t(view);
   g.mapped += kChunk;
-  g.moves += old >= 0;
+  if (old >= 0) {
+    ++g.moves;
+    // Chunks moving back and forth between two views cost two faults per round: count them in the boot trace.
+    if ((g.moves & (g.moves - 1)) == 0 || g.moves % 100000 == 0) {
+      Trace("guest memory: %zu moves between views (last: chunk 0x%zx from the view at +0x%zx to +0x%zx)", g.moves,
+            offset, size_t(g.views[old].base - g.base), size_t(g.views[view].base - g.base));
+    }
+  }
   return ApplyAccess(view, ViewAddress(view, offset), kChunk, offset);
 }
 
@@ -482,6 +489,28 @@ void* RexGmShadowFor(uint64_t window_address) {
   }
   const size_t offset = v->offset + size_t(window_address - reinterpret_cast<uint64_t>(v->base));
   return HasBacking(offset) ? reinterpret_cast<void*>(window_address) : nullptr;
+}
+
+// PS4: the host address for a raw physical-view address (Memory::TranslatePhysical). Where the chunk is mapped in a
+// guest view of physical memory (0xA0000000, 0xC0000000 or 0xE0000000) and that page is writable (not watched),
+// the address there: the host's reads and writes then do not pull the chunk away from the guest (two faults each
+// time). Watched pages keep the raw view, whose writes bypass the watch as they do on Linux. Lock-free: the owner
+// and access tables are read without the lock; a stale answer only costs a fault.
+uint8_t* RexGmPhysicalHost(uint8_t* raw) noexcept {
+  if (!g.base || raw < g.base || raw >= g.base + g.size) {
+    return raw;
+  }
+  const size_t offset = size_t(raw - g.base);
+  const int view = __atomic_load_n(&g.owner[offset / kChunk], __ATOMIC_RELAXED);
+  if (view < 0 || !TakesOwnershipOnCommit(view)) {
+    return raw;
+  }
+  const View& v = g.views[view];
+  if (offset < v.offset || offset >= v.offset + v.length) {
+    return raw;
+  }
+  uint8_t* p = v.base + (offset - v.offset);
+  return __atomic_load_n(&g.access[PageIndex(p)], __ATOMIC_RELAXED) == REX_GM_WRITE ? p : raw;
 }
 
 size_t RexGmCommittedBytes(void) { return g.committed; }
