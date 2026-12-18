@@ -58,6 +58,21 @@ export PS4_LLVM=$HOME/ps4tc/LLVM-21.1.8-Linux-X64
 export PATH=$HOME/ps4tc/bin:$PS4_LLVM/bin:$PATH
 ```
 
+## Updating without building: eboot patches
+
+Building the game's eboot means compiling a few hundred MB of generated code, which can take hours on a small
+machine. Whoever has built it can pass on each new eboot as an xdelta3 patch against the one before (kilobytes to a
+few MB), and the console's owner only needs the packaging part of the toolchain (OpenOrbis, SMW's checkout, Python
+with Pillow, `xdelta3`):
+
+1. Once: unpack the first eboot to `out/ps4-eboot/eboot.bin`.
+2. For each patch: `tools/ps4/patch-eboot.sh ~/mk9-eboot_FROM_TO.xd3 01.07` checks the patch against your eboot,
+   applies it, and builds `out/ps4-pkg/MK9-Lauta-PS4_v01.07.pkg`.
+
+To make a patch from two eboots: `xdelta3 -e -9 -s old/eboot.bin new/eboot.bin mk9-eboot_FROM_TO.xd3`, with FROM and
+TO the first 12 hex digits of each one's SHA-256. The eboot and its patches hold code translated from a copy of the
+game: they are only for the console of whoever owns that copy.
+
 ## The smoke test (no game code)
 
 `tools/ps4/smoke` is a small app on the same SDK: an ImGui window drawn through RADV and VideoOut, the DualShock 4's
