@@ -60,6 +60,23 @@ rex::graphics::CommandProcessor::SwapPostEffect ParseSwapPostEffect(
 }
 }  // namespace
 
+// mk9-lauta (2026-12-18): counters for the PS4 boot trace's heartbeat (windowed_app_main_ps4.cpp), to tell what a
+// stalled run waits for: vblanks marked, interrupts into the guest that started and that came back, swaps.
+#include <atomic>
+#include <cstdio>
+namespace {
+std::atomic<uint64_t> g_vblanks{0};
+std::atomic<uint64_t> g_interrupts_in{0};
+std::atomic<uint64_t> g_interrupts_out{0};
+}  // namespace
+extern "C" size_t RexGpuHeartbeat(char* out, size_t cap) {
+  const int n = std::snprintf(out, cap, "gpu: %llu vblanks, %llu/%llu interrupts returned, %llu swaps",
+                              (unsigned long long)g_vblanks.load(), (unsigned long long)g_interrupts_out.load(),
+                              (unsigned long long)g_interrupts_in.load(),
+                              (unsigned long long)rex::kernel::xboxkrnl::VdSwapCount());
+  return n < 0 ? 0 : std::min(size_t(n), cap);
+}
+
 namespace rex::graphics {
 
 
@@ -321,14 +338,17 @@ void GraphicsSystem::DispatchInterruptCallback(uint32_t source, uint32_t cpu) {
   //          interrupt_callback_, source, cpu);
 
   uint64_t args[] = {source, interrupt_callback_data_};
+  g_interrupts_in.fetch_add(1, std::memory_order_relaxed);
   function_dispatcher_->ExecuteInterrupt(thread->thread_state(), interrupt_callback_, args,
                                          rex::countof(args));
+  g_interrupts_out.fetch_add(1, std::memory_order_relaxed);
 }
 
 void GraphicsSystem::MarkVblank() {
   // TODO: Enable profiling once ported
   // SCOPE_profile_cpu_f("gpu");
 
+  g_vblanks.fetch_add(1, std::memory_order_relaxed);
   // Increment vblank counter (so the game sees us making progress).
   if (command_processor_) {
     command_processor_->increment_counter();

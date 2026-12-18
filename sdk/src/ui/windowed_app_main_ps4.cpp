@@ -25,6 +25,7 @@
 #include <rex/ui/windowed_app_context_ps4.h>
 
 extern "C" size_t RexGmSvcState(char* out, size_t cap);
+extern "C" __attribute__((weak)) size_t RexGpuHeartbeat(char* out, size_t cap);
 namespace rex::ui::ps4 {
 uint64_t VideoOutFlips();
 }
@@ -39,8 +40,12 @@ void StartHeartbeat() {
       char memory[192];
       const size_t n = RexGmSvcState(memory, sizeof(memory) - 1);
       memory[n] = 0;
-      REX_PS4_TRACE("alive %ds: %llu frames shown; %s", seconds,
-                    static_cast<unsigned long long>(rex::ui::ps4::VideoOutFlips()), memory);
+      char gpu[160] = "";
+      if (RexGpuHeartbeat) {
+        gpu[RexGpuHeartbeat(gpu, sizeof(gpu) - 1)] = 0;
+      }
+      REX_PS4_TRACE("alive %ds: %llu frames shown; %s; %s", seconds,
+                    static_cast<unsigned long long>(rex::ui::ps4::VideoOutFlips()), memory, gpu);
     }
   }).detach();
 }

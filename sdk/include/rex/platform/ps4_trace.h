@@ -18,7 +18,7 @@ extern "C" void ps4_boot_trace(const char* stage);
 
 #define REX_PS4_TRACE(...)                              \
   do {                                                  \
-    char rex_ps4_trace_line_[256];                      \
+    char rex_ps4_trace_line_[512];                      \
     std::snprintf(rex_ps4_trace_line_, sizeof(rex_ps4_trace_line_), __VA_ARGS__); \
     ps4_boot_trace(rex_ps4_trace_line_);                \
   } while (0)
