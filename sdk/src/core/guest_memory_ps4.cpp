@@ -95,6 +95,24 @@ struct State {
 
 State g;
 
+// Whether this thread holds g.lock: a fault taken while holding it must not wait for it (the handler would hang the
+// thread for good, silently).
+thread_local bool t_holding = false;
+struct Locked {
+  Locked() {
+    g.lock.lock();
+    t_holding = true;
+  }
+  ~Locked() {
+    t_holding = false;
+    g.lock.unlock();
+  }
+};
+
+std::atomic<uint64_t> g_faults{0};
+std::atomic<uint64_t> g_retries{0};
+std::atomic<uint64_t> g_commit_calls{0};
+
 std::atomic<uint64_t> g_calls{0};
 std::atomic<uint64_t> g_failures{0};
 
@@ -310,7 +328,7 @@ bool CommitLocked(size_t offset, size_t length, int view) {
 extern "C" {
 
 uint8_t* RexGmInit(size_t size) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   if (g.base) {
     return g.base;
   }
@@ -323,6 +341,7 @@ uint8_t* RexGmInit(size_t size) {
   }
   g.base = static_cast<uint8_t*>(addr);
   g.size = size;
+  Trace("guest memory: window of 0x%zx bytes at %p", size, addr);
   g.chunk_phys.assign(size / kChunk, off_t(-1));
   g.owner.assign(size / kChunk, int8_t(-1));
   g.access.assign(size / kPage, uint8_t(REX_GM_NONE));
@@ -330,7 +349,7 @@ uint8_t* RexGmInit(size_t size) {
 }
 
 void RexGmShutdown(void) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   if (!g.base) {
     return;
   }
@@ -353,7 +372,7 @@ uint8_t* RexGmBase(void) { return g.base; }
 size_t RexGmSize(void) { return g.size; }
 
 bool RexGmWindowToOffset(uint64_t window_address, size_t* offset_out) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   const View* v = FindView(window_address);
   if (!v) {
     return false;
@@ -363,7 +382,7 @@ bool RexGmWindowToOffset(uint64_t window_address, size_t* offset_out) {
 }
 
 bool RexGmAddView(uint8_t* base, size_t offset, size_t length) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   if (!g.base || base < g.base || base + length > g.base + g.size || (offset % kChunk) != 0 ||
       (reinterpret_cast<uintptr_t>(base) % kChunk) != 0) {
     return Fail(0xFFFF0011u);
@@ -378,14 +397,19 @@ bool RexGmAddView(uint8_t* base, size_t offset, size_t length) {
 
 bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
   (void)access;  // the caller sets the view's permission with RexGmProtect right after
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   return CommitLocked(offset, length, -1);
 }
 
 // PS4: commits through a window address, so that the committing view gets the chunks (memory_switch.cpp).
 bool RexGmCommitAt(uint64_t window_address, size_t length, RexGmAccess access) {
   (void)access;
-  std::lock_guard<std::mutex> l(g.lock);
+  const uint64_t n = g_commit_calls.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (n <= 24 || (n & (n - 1)) == 0) {
+    Trace("guest memory: commit %llu: 0x%zx bytes at window +0x%llx", (unsigned long long)n, length,
+          (unsigned long long)(window_address - reinterpret_cast<uint64_t>(g.base)));
+  }
+  Locked l;
   const int view = FindViewIndex(window_address);
   if (view < 0) {
     return Fail(0xFFFF0018u);
@@ -396,7 +420,7 @@ bool RexGmCommitAt(uint64_t window_address, size_t length, RexGmAccess access) {
 
 bool RexGmDecommit(size_t offset, size_t length) {
   // Access goes, backing stays: the mirrors share it (see the top of the file).
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   for (size_t i = 0; i < g.views.size(); ++i) {
     const View& v = g.views[i];
     const size_t lo = std::max(offset, v.offset);
@@ -419,34 +443,65 @@ bool RexGmFaultIn(uint64_t window_address) { return RexGmFaultInOp(window_addres
 // in another view (it is moved here), or another thread moved it here meanwhile. False for a real fault (no backing,
 // no access, a watch: the page's permission refuses the operation), which then goes to the handlers.
 bool RexGmFaultInOp(uint64_t window_address, bool is_write) {
-  std::lock_guard<std::mutex> l(g.lock);
+  // Any fault of the process comes here first: outside the window, leave at once (without the lock).
   if (!g.base || window_address < uint64_t(reinterpret_cast<uintptr_t>(g.base)) ||
       window_address >= uint64_t(reinterpret_cast<uintptr_t>(g.base)) + g.size) {
     return false;
   }
+  if (t_holding) {
+    Trace("guest memory: fault at %p inside the guest memory lock", reinterpret_cast<void*>(window_address));
+    return false;
+  }
+  const uint64_t n = g_faults.fetch_add(1, std::memory_order_relaxed) + 1;
+  Locked l;
   const int view = FindViewIndex(window_address);
   if (view < 0) {
     return false;
   }
   const View& v = g.views[view];
   const size_t offset = v.offset + size_t(window_address - reinterpret_cast<uint64_t>(v.base));
-  if (!HasBacking(offset)) {
-    return false;
-  }
   const uint8_t a = g.access[PageIndex(reinterpret_cast<uint8_t*>(window_address))];
-  if (a == REX_GM_NONE) {
+  const size_t c = offset / kChunk;
+  const bool backed = HasBacking(offset);
+  if (n <= 16) {
+    Trace("guest memory: fault %llu: %s at window +0x%llx (view +0x%zx), backing %d, access %u, chunk in view %d",
+          (unsigned long long)n, is_write ? "write" : "read",
+          (unsigned long long)(window_address - reinterpret_cast<uint64_t>(g.base)), size_t(v.base - g.base),
+          int(backed), unsigned(a), backed ? int(g.owner[c]) : -1);
+  }
+  if (!backed || a == REX_GM_NONE) {
     return false;
   }
-  const size_t c = offset / kChunk;
   if (g.owner[c] == view) {
-    // Already here: retry only if the permission allows it (a race with another thread's move).
-    return a == REX_GM_WRITE || !is_write;
+    if (!(a == REX_GM_WRITE || !is_write)) {
+      return false;  // the page's permission refuses it: a watch, for the handlers
+    }
+    // Already here and allowed: another thread moved it here meanwhile, or the page's protection is out of step
+    // with the table. The same thread retrying the same page again and again is the latter: put the protection
+    // back, and give up (a real fault, for the handlers) rather than loop forever.
+    static thread_local uint64_t last_page = ~uint64_t(0);
+    static thread_local unsigned repeats = 0;
+    const uint64_t page = window_address & ~uint64_t(kPage - 1);
+    repeats = page == last_page ? repeats + 1 : 0;
+    last_page = page;
+    g_retries.fetch_add(1, std::memory_order_relaxed);
+    if (repeats == 8) {
+      Trace("guest memory: %s at +0x%llx keeps faulting with access %u: protection applied again",
+            is_write ? "write" : "read", (unsigned long long)(window_address - reinterpret_cast<uint64_t>(g.base)),
+            unsigned(a));
+      ApplyAccess(view, ViewAddress(view, c * kChunk), kChunk, c * kChunk);
+    } else if (repeats >= 64) {
+      Trace("guest memory: giving up on +0x%llx", (unsigned long long)(window_address - reinterpret_cast<uint64_t>(g.base)));
+      repeats = 0;
+      return false;
+    }
+    return true;
   }
   return MapChunk(c, view);
 }
 
 bool RexGmProtect(uint8_t* address, size_t length, RexGmAccess access, RexGmAccess* out_old) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   if (!g.base || address < g.base || address + length > g.base + g.size) {
     return Fail(0xFFFF0016u);
   }
@@ -465,7 +520,7 @@ bool RexGmProtect(uint8_t* address, size_t length, RexGmAccess access, RexGmAcce
 }
 
 bool RexGmQueryProtect(uint8_t* address, size_t* length, RexGmAccess* out_access) {
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   if (!g.base || address < g.base || address >= g.base + g.size) {
     return false;
   }
@@ -482,7 +537,7 @@ bool RexGmQueryProtect(uint8_t* address, size_t* length, RexGmAccess* out_access
 
 void* RexGmShadowFor(uint64_t window_address) {
   // No shadow alias: the window itself is readable wherever it has backing and read access.
-  std::lock_guard<std::mutex> l(g.lock);
+  Locked l;
   const View* v = FindView(window_address);
   if (!v) {
     return nullptr;
@@ -524,8 +579,12 @@ int RexGmProtectionMode(void) { return 1; }  // real permissions
 uint32_t RexGmLastResult(void) { return g.last_result; }
 
 size_t RexGmSvcState(char* out, size_t cap) {
-  const int n = std::snprintf(out, cap, "guest memory: %llu kernel calls, %llu failed, %zu moves between views",
-                              (unsigned long long)g_calls.load(), (unsigned long long)g_failures.load(), g.moves);
+  const int n = std::snprintf(out, cap,
+                              "guest memory: %zu MB committed, %llu commits, %llu faults, %zu moves between views, "
+                              "%llu retries, %llu kernel calls, %llu failed",
+                              g.committed >> 20, (unsigned long long)g_commit_calls.load(),
+                              (unsigned long long)g_faults.load(), g.moves, (unsigned long long)g_retries.load(),
+                              (unsigned long long)g_calls.load(), (unsigned long long)g_failures.load());
   return n < 0 ? 0 : std::min(size_t(n), cap);
 }
 

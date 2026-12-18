@@ -12,6 +12,8 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <thread>
+#include <chrono>
 
 #include <orbis/Sysmodule.h>
 #include <orbis/SystemService.h>
@@ -21,6 +23,28 @@
 #include <rex/platform/ps4_trace.h>
 #include <rex/ui/windowed_app.h>
 #include <rex/ui/windowed_app_context_ps4.h>
+
+extern "C" size_t RexGmSvcState(char* out, size_t cap);
+namespace rex::ui::ps4 {
+uint64_t VideoOutFlips();
+}
+
+namespace {
+// mk9-lauta (2026-12-18): a line in the boot trace every 10 seconds, so that a run that seems stuck shows whether it
+// is stuck (nothing moves) or slow (frames, commits or faults go up).
+void StartHeartbeat() {
+  std::thread([] {
+    for (int seconds = 10;; seconds += 10) {
+      std::this_thread::sleep_for(std::chrono::seconds(10));
+      char memory[192];
+      const size_t n = RexGmSvcState(memory, sizeof(memory) - 1);
+      memory[n] = 0;
+      REX_PS4_TRACE("alive %ds: %llu frames shown; %s", seconds,
+                    static_cast<unsigned long long>(rex::ui::ps4::VideoOutFlips()), memory);
+    }
+  }).detach();
+}
+}  // namespace
 
 namespace {
 
@@ -74,6 +98,7 @@ int main(int argc, char* argv[]) {
     app->SetParsedArguments(std::move(parsed));
 
     REX_PS4_TRACE("main: app initializing");
+    StartHeartbeat();
     const bool initialized = app->OnInitialize();
     if (!initialized) {
       REX_PS4_TRACE("main: app initialization failed (see the app's log)");

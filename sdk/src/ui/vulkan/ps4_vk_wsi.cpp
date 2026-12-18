@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <iterator>
@@ -78,6 +79,38 @@ OrbisKernelEqueue g_flip_queue{};
 bool g_flip_queue_created = false;
 std::atomic<uint64_t> g_flips{0};
 int g_next_first_buffer = 0;
+bool g_splash_shown = false;
+
+// mk9-lauta (2026-12-18): the system's launch screen (the icon) stays until the app flips its first frame, and the
+// game's first frame can be a long way off. So the first swapchain shows the package's splash picture at once:
+// /app0/splash.rgba, 1920x1080 RGBA written by tools/ps4/make-pkg.sh from PS4_SPLASH. Drawn by the CPU into the
+// swapchain's last image (rendered into last) and flipped. No file: nothing happens.
+void ShowSplash(int first_buffer, uint32_t image_count, void* const* addresses, uint32_t pitch) {
+  if (g_splash_shown || image_count == 0) {
+    return;
+  }
+  g_splash_shown = true;
+  constexpr size_t kRow = size_t(1920) * 4;
+  FILE* f = std::fopen("/app0/splash.rgba", "rb");
+  if (!f) {
+    REX_PS4_TRACE("wsi: no splash picture");
+    return;
+  }
+  uint8_t* dst = static_cast<uint8_t*>(addresses[image_count - 1]);
+  size_t rows = 0;
+  for (; rows < 1080; ++rows) {
+    if (std::fread(dst + rows * size_t(pitch) * 4, 1, kRow, f) != kRow) {
+      break;
+    }
+  }
+  std::fclose(f);
+  if (rows != 1080) {
+    REX_PS4_TRACE("wsi: splash picture is short (%zu rows)", rows);
+    return;
+  }
+  const int r = sceVideoOutSubmitFlip(g_video, first_buffer + int(image_count - 1), ORBIS_VIDEO_OUT_FLIP_VSYNC, 0);
+  REX_PS4_TRACE("wsi: splash shown -> 0x%x", unsigned(r));
+}
 std::mutex g_lock;
 
 template <typename T>
@@ -371,6 +404,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateSwapchainKHR(VkDevice device, const VkSwapc
               kScreenHeight, pitch, sc->first_buffer,
               sc->flip_mode == ORBIS_VIDEO_OUT_FLIP_VSYNC ? "vsync" : "hsync");
   REX_PS4_TRACE("wsi: swapchain of %u images, pitch %u", sc->image_count, pitch);
+  ShowSplash(sc->first_buffer, sc->image_count, addresses, pitch);
   *swapchain = reinterpret_cast<VkSwapchainKHR>(sc);
   return VK_SUCCESS;
 }
