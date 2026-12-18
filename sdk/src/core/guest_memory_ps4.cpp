@@ -469,8 +469,20 @@ bool RexGmFaultInOp(uint64_t window_address, bool is_write) {
           (unsigned long long)(window_address - reinterpret_cast<uint64_t>(g.base)), size_t(v.base - g.base),
           int(backed), unsigned(a), backed ? int(g.owner[c]) : -1);
   }
-  if (!backed || a == REX_GM_NONE) {
+  if (a == REX_GM_NONE) {
     return false;
+  }
+  if (!backed) {
+    // Accessible but never committed. On Linux the views are a sparse file mapped read-write in full, so such an
+    // access just works (the page appears, zeroed); the guest relies on it (console run 5: writes at 0x30000000,
+    // retried forever). Same here: the chunk is committed now, in this view.
+    static std::atomic<uint64_t> lazy{0};
+    const uint64_t k = lazy.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (k <= 16 || (k & (k - 1)) == 0) {
+      Trace("guest memory: committing on first touch (%llu): window +0x%llx", (unsigned long long)k,
+            (unsigned long long)(c * kChunk - v.offset + size_t(v.base - g.base)));
+    }
+    return CommitLocked(c * kChunk, kChunk, -1) && MapChunk(c, view);
   }
   if (g.owner[c] == view) {
     if (!(a == REX_GM_WRITE || !is_write)) {
