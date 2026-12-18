@@ -5,8 +5,9 @@ consoles (GoldHEN). It reuses the PS4 groundwork of [SMW](https://github.com/iHa
 on PacBrew's OpenOrbis toolchain, SMW's runtime (heap, crash logger, link script, `create-fself`, `make-pkg.sh`), and
 [Crema](https://github.com/iHaiDeeZ/Crema)'s port of Mesa's RADV, so the SDK's Vulkan renderer runs on the PS4 GPU.
 
-**Nothing here has run on a console yet.** Everything below compiles and links. The first thing to try on hardware is
-the smoke test, which carries no game code.
+**State on a console (2026-12-18):** the smoke test runs fully (picture, pad, audio, quitting). The game starts,
+finds its files, reaches its main loop and shows one frame, then waits: the boot trace's `alive` lines (every 10 s)
+show what stops moving.
 
 **The game's eboot and `.pkg` hold code translated from your own `default.xex`. Build them yourself and do not
 share them.**
@@ -18,12 +19,12 @@ share them.**
 | Toolchain file (`tools/ps4/cmake/ps4-mk9.cmake`, on SMW's toolchain) | done |
 | `rex/platform.h`: `REX_PLATFORM_PS4` (with `REX_PLATFORM_LINUX` for the POSIX layer) | done |
 | rexcore, rexfilesystem, rexruntime, rexgpu-xenos | link |
-| Guest memory on direct memory (`sdk/src/core/guest_memory_ps4.cpp`) | links; **untested on a console** |
+| Guest memory on direct memory (`sdk/src/core/guest_memory_ps4.cpp`) | runs: one mapping per chunk, moved between views on fault |
 | Window and Vulkan presenter on VideoOut (`window_ps4.cpp`, `ps4_vk_wsi.cpp`, after SMW) | links |
 | DualShock 4 input (`input/ps4/ps4_input_driver.cpp`, `input_backend = "ps4"`) | links |
 | Audio on sceAudioOut (`audio/ps4/ps4_audio_system.cpp`) | links |
-| Smoke test eboot and `.pkg` (`tools/ps4/smoke`) | built |
-| The game (`app/`): eboot | compiles and links against the generated code |
+| Smoke test eboot and `.pkg` (`tools/ps4/smoke`) | runs on a console |
+| The game (`app/`): eboot | starts on a console; stops after its first frame |
 | Renut's renderer | not yet (plume's Vulkan back end on VideoOut is still to do); the emulated Xenos GPU draws |
 | Options screen, first-run screens, touch controls, online play, updater | left out (`app/src/mk9_ps4_stubs.cpp`) |
 
