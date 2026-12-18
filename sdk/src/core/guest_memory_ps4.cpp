@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -51,6 +52,10 @@ size_t sceKernelGetDirectMemorySize(void);
 int32_t sceKernelMapDirectMemory(void** addr, size_t len, int32_t prot, int32_t flags, off_t phys, size_t alignment);
 int32_t sceKernelMprotect(const void* addr, size_t len, int prot);
 int32_t sceKernelMunmap(void* addr, size_t len);
+uint32_t sceKernelLoadStartModule(const char* path, size_t argc, const void* argv, uint32_t flags, void* opt,
+                                  void* result);
+int32_t sceKernelDlsym(int32_t handle, const char* symbol, void** address);
+void ps4_boot_trace(const char* stage);
 }
 
 namespace {
@@ -174,6 +179,49 @@ bool MapIntoViews(size_t offset, size_t len, off_t phys) {
   return true;
 }
 
+// mk9-lauta (2026-12-18): the guest's mirrors map the same direct memory at several addresses, which Orbis refuses
+// (EBUSY, 0x80020010, on the second mapping; first console run of the game) unless the process has enabled direct
+// memory aliasing. sceKernelEnableDmemAliasing is only in libkernel's dmem_aliasing variants, not in the libkernel
+// every app gets, so it is looked up at run time: calling an import whose module is not loaded ends the app silently.
+void Trace(const char* format, ...) __attribute__((format(printf, 1, 2)));
+void Trace(const char* format, ...) {
+  char line[256];
+  va_list args;
+  va_start(args, format);
+  std::vsnprintf(line, sizeof(line), format, args);
+  va_end(args);
+  ps4_boot_trace(line);
+}
+
+void EnableDmemAliasing() {
+  static const char* const kModules[] = {
+      "/system/common/lib/libkernel_dmem_aliasing2.sprx",
+      "/system/common/lib/libkernel_dmem_aliasing.sprx",
+      "/system/priv/lib/libkernel_dmem_aliasing2.sprx",
+      "/system/priv/lib/libkernel_dmem_aliasing.sprx",
+  };
+  for (const char* path : kModules) {
+    int32_t start_result = 0;
+    const int32_t handle = int32_t(sceKernelLoadStartModule(path, 0, nullptr, 0, nullptr, &start_result));
+    Trace("guest memory: loading %s -> 0x%x", path, unsigned(handle));
+    if (handle < 0) {
+      continue;
+    }
+    void* fn = nullptr;
+    const int32_t found = sceKernelDlsym(handle, "sceKernelEnableDmemAliasing", &fn);
+    Trace("guest memory: sceKernelEnableDmemAliasing -> 0x%x (%p)", unsigned(found), fn);
+    if (found != 0 || !fn) {
+      continue;
+    }
+    const int32_t enabled = reinterpret_cast<int32_t (*)()>(fn)();
+    Trace("guest memory: direct memory aliasing enabled -> 0x%x", unsigned(enabled));
+    if (enabled == 0) {
+      return;
+    }
+  }
+  Trace("guest memory: direct memory aliasing NOT enabled: the guest's mirrors will fail to map");
+}
+
 }  // namespace
 
 extern "C" {
@@ -183,6 +231,7 @@ uint8_t* RexGmInit(size_t size) {
   if (g.base) {
     return g.base;
   }
+  EnableDmemAliasing();
   size = (size + kChunk - 1) & ~(kChunk - 1);
   void* addr = nullptr;
   const int32_t r = sceKernelReserveVirtualRange(&addr, size, 0, 0x200000);
