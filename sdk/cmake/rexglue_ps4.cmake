@@ -50,6 +50,8 @@ function(rexglue_ps4_configure_target target_name)
     if(TARGET rexcore)
         target_compile_definitions(rexcore PRIVATE REX_PS4_DATA_DIR="${REXGLUE_PS4_DATA_DIR}")
     endif()
+    set_source_files_properties(${REXGLUE_SHARE_DIR}/windowed_app_main_ps4.cpp PROPERTIES
+        COMPILE_DEFINITIONS "REX_PS4_DATA_DIR=\"${REXGLUE_PS4_DATA_DIR}\"")
 
     target_sources(${target_name} PRIVATE
         ${REXGLUE_SHARE_DIR}/windowed_app_main_ps4.cpp
