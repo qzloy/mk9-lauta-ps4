@@ -42,6 +42,11 @@ uint64_t Clock::host_tick_frequency_platform() {
   // would make guest time run 52 times slower. The system counter is exact and
   // a single register read.
   return armGetSystemTickFreq();
+#elif REX_PLATFORM_PS4
+  // mk9-lauta (2026-12-19): clock_gettime counts nanoseconds, but Orbis' clock_getres reports the timecounter's
+  // period (about 81 ns), so the formula below made guest time run ~81 times fast (console run 8: 4,900 vblanks a
+  // second instead of 60). The ticks are nanoseconds: 1 GHz.
+  return 1000000000ull;
 #else
   timespec res;
   int error = clock_getres(CLOCK_MONOTONIC_RAW, &res);
