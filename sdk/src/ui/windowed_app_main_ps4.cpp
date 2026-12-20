@@ -30,6 +30,7 @@ extern "C" __attribute__((weak)) size_t RexGpuHeartbeat(char* out, size_t cap);
 extern "C" __attribute__((weak)) void ps4_dump_thread_stacks(const char* path, const char* reason);
 // rex::system (wait_trace.h): what every guest thread waits on, with the owners of critical sections.
 extern "C" __attribute__((weak)) void RexGuestWaitDump(const char* path, const char* reason);
+extern "C" __attribute__((weak)) void ps4_sampler_start();  // mk9-lauta: profiler, samples.log every 10 s
 namespace rex::ui::ps4 {
 uint64_t VideoOutFlips();
 }
@@ -127,6 +128,9 @@ int main(int argc, char* argv[]) {
       REXLOG_ERROR("PS4: app initialization failed");
     } else {
       REX_PS4_TRACE("main: app initialized, main loop");
+      if (ps4_sampler_start) {
+        ps4_sampler_start();
+      }
     }
     result = initialized ? app_context.RunMainMessageLoop() : EXIT_FAILURE;
     REX_PS4_TRACE("main: main loop left (%d)", result);

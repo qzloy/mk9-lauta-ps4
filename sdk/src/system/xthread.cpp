@@ -9,6 +9,9 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <string>
+#include <cstdlib>
+#include <cstdio>
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -663,6 +666,25 @@ X_STATUS XThread::Terminate(int exit_code) {
   return X_STATUS_SUCCESS;
 }
 
+
+#if REX_PLATFORM_PS4
+// mk9-lauta (2026-12-20): SMW's sampling profiler (port/ps4_sampler.cpp, patched by rexglue_ps4.cmake): every guest
+// thread is sampled, under a name of its own ("T<n> <name>": the sampler keeps the pointer, and merges equal names).
+extern "C" __attribute__((weak)) void ps4_sampler_register_thread(const char* name);
+static void Ps4SamplerRegister(const std::string& name) {
+  if (!ps4_sampler_register_thread) {
+    return;
+  }
+  static std::atomic<uint32_t> next{0};
+  char* label = static_cast<char*>(std::malloc(48));
+  if (!label) {
+    return;
+  }
+  std::snprintf(label, 48, "T%u %s", next.fetch_add(1, std::memory_order_relaxed), name.c_str());
+  ps4_sampler_register_thread(label);
+}
+#endif
+
 void XThread::Execute() {
   REXSYS_NOISY_DEBUG("Execute thid {} (handle={:08X}, '{}', native={:08X})", thread_id_, handle(),
                      thread_name_, thread_->system_id());
@@ -670,6 +692,9 @@ void XThread::Execute() {
   // Let the kernel know we are starting.
   kernel_state_->OnThreadExecute(this);
   waittrace::ThreadStarting();  // PS4 port: wait_trace.h
+#if REX_PLATFORM_PS4
+  Ps4SamplerRegister(thread_name_);
+#endif
 
   // Dispatch any APCs that were queued before the thread was created first.
   DeliverAPCs();
@@ -1557,6 +1582,9 @@ void XHostThread::Execute() {
   // Let the kernel know we are starting.
   kernel_state_->OnThreadExecute(this);
   waittrace::ThreadStarting();  // PS4 port: wait_trace.h
+#if REX_PLATFORM_PS4
+  Ps4SamplerRegister(thread_name_);
+#endif
 
   int ret = host_fn_();
 
