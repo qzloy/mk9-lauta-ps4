@@ -2202,11 +2202,10 @@ void PhysicalHeap::Initialize(memory::Memory* memory, uint8_t* membase, HeapType
                               uint32_t heap_base, uint32_t heap_size, uint32_t page_size,
                               VirtualHeap* parent_heap) {
   uint32_t host_address_offset;
-  // PS4 port (2026-12-20): Orbis pages are 16 KiB, which turned the offset on, but the recompiled code adds none
-  // there (REX_PHYS_HOST_OFFSET is 0 off Windows and macOS arm64) and guest_memory_ps4.cpp maps the view unshifted:
-  // the kernel and the game saw 0xE0000000 memory 4 KiB apart (a critical section the game took read as taken with
-  // no owner, deadlocking the main thread). As in GTA IV's PS4 port: no offset, and GetPhysicalAddress adds none.
-  if (heap_base >= 0xE0000000 && rex::memory::allocation_granularity() > 0x1000 && !REX_PLATFORM_PS4) {
+  // PS4 port (2026-12-20): Orbis pages are 16 KiB, so the 0xE0000000 view is mapped unshifted and the +0x1000 the
+  // Xbox 360 puts there lives in address translation, here and in the recompiled code (REX_PHYS_HOST_OFFSET in the
+  // codegen's pch template), as on Windows and in skate3-ps4. The game hands the GPU addresses with that +0x1000.
+  if (heap_base >= 0xE0000000 && rex::memory::allocation_granularity() > 0x1000) {
     host_address_offset = 0x1000;
   } else {
     host_address_offset = 0;
@@ -2687,7 +2686,7 @@ uint32_t PhysicalHeap::GetPhysicalAddress(uint32_t address) const {
   assert_true(address >= heap_base_);
   address -= heap_base_;
   assert_true(address < heap_size_);
-  if (heap_base_ >= 0xE0000000 && !REX_PLATFORM_PS4) {  // PS4 port: see PhysicalHeap::Initialize
+  if (heap_base_ >= 0xE0000000) {
     address += 0x1000;
   }
   return address;
