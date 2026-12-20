@@ -22,6 +22,10 @@ them as read). The commits last read are in `tools/ps4/references.txt`.
 - **Thread priorities** (gta4-ps4, skate3-ps4): ReXGlue sets guest threads to SCHED_FIFO 1 or 2. Orbis
   priorities run 256 to 767, and GTA IV's threads starved. On PS4 we now keep the default priority
   (`sdk/src/core/threading_posix.cpp`).
+- **The 0xE0000000 view's 4 KB offset** (gta4-ps4, `PhysicalHeap::Initialize` and `GetPhysicalAddress`):
+  Orbis's 16 KB pages turned on the offset meant for Windows, but the recompiled code adds none. The game and
+  the kernel saw that memory 4 KB apart; a critical section read as taken with no owner and the main thread
+  hung after the first frame. Off on PS4, as GTA IV does.
 - **Overlapping copies** (skate3-ps4): musl's `memcpy` copies forward and corrupted Skate 3's image when
   applying its title update. Our SDK already uses `memmove` in all three places, and MK9 needs no title update.
 
