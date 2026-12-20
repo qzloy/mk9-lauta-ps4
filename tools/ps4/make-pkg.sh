@@ -8,14 +8,14 @@
 #   PS4_VERSION   default 01.00 (XX.YY)
 #   PS4_LABEL     default MK9LAUTAPS4 (content label, 16 characters at most, A-Z and 0-9)
 #   PS4_PKG_NAME  default MK9-Lauta-PS4: the package is written as <PS4_PKG_NAME>_v<PS4_VERSION>.pkg
-#   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG, WebP...; any size and shape: the
+#   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG...; any size and shape: the
 #                 middle square is cropped and scaled to 512x512)
 #   PS4_SPLASH    optional: the picture shown full screen while the game starts (cropped to 16:9 and scaled to
 #                 1920x1080): the app draws it on its first frame (splash.rgba in the package); also sce_sys/pic0.png.
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
 #                 scaled to 1920x1080; a square picture is shown whole, centred on a dark ground made from it)
 #   PS4_PICTURES  default ~/mk9-pictures: your own pictures, used when the variables above are not set: icon.* for
-#                 PS4_ICON, splash.* for PS4_SPLASH and PS4_BACKGROUND (any of .png .jpg .jpeg .webp .avif)
+#                 PS4_ICON, splash.* for PS4_SPLASH and PS4_BACKGROUND (any of .png .jpg .jpeg .avif)
 #
 # Packs the eboot with the port's own icon (app/icon.jpg: original art, no game artwork) through SMW's make-pkg.sh
 # (PkgTool, create-gp4), with the plain homebrew identity SMW's Vulkan eboot runs under (4.5 GiB of direct memory).
@@ -40,7 +40,7 @@ PKG_NAME="${PS4_PKG_NAME:-MK9-Lauta-PS4}"
 PICTURES="${PS4_PICTURES:-$HOME/mk9-pictures}"
 picture() {
   local ext
-  for ext in png jpg jpeg webp avif PNG JPG JPEG WEBP AVIF; do
+  for ext in png jpg jpeg avif PNG JPG JPEG AVIF; do
     [ -f "$PICTURES/$1.$ext" ] && { echo "$PICTURES/$1.$ext"; return; }
   done
 }
