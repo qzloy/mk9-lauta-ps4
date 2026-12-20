@@ -383,6 +383,11 @@ bool VulkanPipelineCache::Initialize() {
     size_t creation_thread_count;
     if (REXCVAR_GET(vulkan_pipeline_creation_threads) < 0) {
       creation_thread_count = std::max(logical_processor_count * 3 / 4, uint32_t(1));
+#if REX_PLATFORM_PS4
+      // mk9-lauta (2026-12-20): 3 at most. Each RADV compile needs heap; six at once at boot (the stored
+      // pipelines) filled the 256 MiB heap, and the game's threads need the cores.
+      creation_thread_count = std::min<size_t>(creation_thread_count, 3);
+#endif
     } else {
       creation_thread_count = std::min(uint32_t(REXCVAR_GET(vulkan_pipeline_creation_threads)),
                                        logical_processor_count);
@@ -647,6 +652,11 @@ void VulkanPipelineCache::InitializeShaderStorage(const std::filesystem::path& c
       creation_thread_count = 1;
     } else if (REXCVAR_GET(vulkan_pipeline_creation_threads) < 0) {
       creation_thread_count = std::max(logical_processor_count * 3 / 4, uint32_t(1));
+#if REX_PLATFORM_PS4
+      // mk9-lauta (2026-12-20): 3 at most. Each RADV compile needs heap; six at once at boot (the stored
+      // pipelines) filled the 256 MiB heap, and the game's threads need the cores.
+      creation_thread_count = std::min<size_t>(creation_thread_count, 3);
+#endif
     } else {
       creation_thread_count = std::min(uint32_t(REXCVAR_GET(vulkan_pipeline_creation_threads)),
                                        logical_processor_count);
