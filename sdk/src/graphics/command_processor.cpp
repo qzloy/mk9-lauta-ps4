@@ -369,9 +369,11 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
 
   // Volatile for the WAIT_REG_MEM loop.
   const_cast<volatile uint32_t&>(regs.values[index]) = value;
+#if !REX_PLATFORM_PS4
   if (!regs.GetRegisterInfo(index)) {
     REXGPU_DEBUG("GPU: Write to unknown register ({:04X} = {:08X})", index, value);
   }
+#endif  // mk9-lauta (PS4 profile, 2026-12-21): 5.8% of the GPU thread looked up every register for this message
 
   // Scratch register writeback.
   if (index >= XE_GPU_REG_SCRATCH_REG0 && index <= XE_GPU_REG_SCRATCH_REG7) {
@@ -790,6 +792,15 @@ bool CommandProcessor::ExecutePacketType0(memory::RingBuffer* reader, uint32_t p
 
   uint32_t base_index = (packet & 0x7FFF);
   uint32_t write_one_reg = (packet >> 15) & 0x1;
+#if REX_PLATFORM_PS4
+  // mk9-lauta (PS4 profile, 2026-12-21): a run of registers goes through WriteRegistersFromMem, whose Vulkan
+  // override copies whole constant ranges at once, instead of one virtual WriteRegister per register (as Xenia
+  // canary does). Bounded to the register file, where the per-register path behaves the same.
+  if (!write_one_reg && count > 1 && base_index + count <= RegisterFile::kRegisterCount) {
+    WriteRegisterRangeFromRing(reader, base_index, count);
+    return true;
+  }
+#endif
   for (uint32_t m = 0; m < count; m++) {
     uint32_t reg_data = reader->ReadAndSwap<uint32_t>();
     uint32_t target_index = write_one_reg ? base_index : base_index + m;
