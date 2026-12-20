@@ -28,6 +28,8 @@ extern "C" size_t RexGmSvcState(char* out, size_t cap);
 extern "C" __attribute__((weak)) size_t RexGpuHeartbeat(char* out, size_t cap);
 // SMW's runtime (port/ps4_sampler.cpp): every thread's instruction pointer and stack, appended to a file.
 extern "C" __attribute__((weak)) void ps4_dump_thread_stacks(const char* path, const char* reason);
+// rex::system (wait_trace.h): what every guest thread waits on, with the owners of critical sections.
+extern "C" __attribute__((weak)) void RexGuestWaitDump(const char* path, const char* reason);
 namespace rex::ui::ps4 {
 uint64_t VideoOutFlips();
 }
@@ -49,6 +51,12 @@ void StartHeartbeat() {
       REX_PS4_TRACE("alive %ds: %llu frames shown; %s; %s", seconds,
                     static_cast<unsigned long long>(rex::ui::ps4::VideoOutFlips()), memory, gpu);
       // Where every thread is, twice, for a run that stalls (2026-12-19: the game waits after its first frame).
+      if ((seconds == 20 || seconds == 30 || seconds == 60) && RexGuestWaitDump) {
+        char reason[48];
+        std::snprintf(reason, sizeof(reason), "alive %ds", seconds);
+        RexGuestWaitDump(REX_PS4_DATA_DIR "/waits.log", reason);
+        REX_PS4_TRACE("alive %ds: guest thread waits written to waits.log", seconds);
+      }
       if ((seconds == 30 || seconds == 60) && ps4_dump_thread_stacks) {
         char reason[48];
         std::snprintf(reason, sizeof(reason), "alive %ds", seconds);

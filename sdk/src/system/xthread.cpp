@@ -16,6 +16,7 @@
 #include <fmt/format.h>
 
 #include <rex/chrono/clock.h>
+#include <rex/system/wait_trace.h>
 #include <rex/cvar.h>
 #include <rex/dbg.h>
 #include <rex/perf/counter.h>
@@ -665,6 +666,7 @@ void XThread::Execute() {
 
   // Let the kernel know we are starting.
   kernel_state_->OnThreadExecute(this);
+  waittrace::ThreadStarting();  // PS4 port: wait_trace.h
 
   // Dispatch any APCs that were queued before the thread was created first.
   DeliverAPCs();
@@ -1100,6 +1102,7 @@ uint32_t XThread::SelfSuspend() {
 X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t interval) {
   ApplyGuestCoreLayoutAtWait();  // sa2-nx (2026-10-20)
   park::RestScope rest;          // mk9-nx (2026-11-07): guest_park.h
+  waittrace::Scope traced(waittrace::Kind::kDelay, 0, 0, 0, 0);  // PS4 port: wait_trace.h
   int64_t timeout_ticks = interval;
   uint32_t timeout_ms;
   if (timeout_ticks > 0) {
@@ -1550,6 +1553,7 @@ void XHostThread::Execute() {
 
   // Let the kernel know we are starting.
   kernel_state_->OnThreadExecute(this);
+  waittrace::ThreadStarting();  // PS4 port: wait_trace.h
 
   int ret = host_fn_();
 

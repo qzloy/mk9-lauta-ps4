@@ -12,6 +12,7 @@
 // Disable warnings about unused parameters for kernel functions
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
+#include <rex/system/wait_trace.h>
 #include <algorithm>
 #include <atomic>
 #include <string>
@@ -461,7 +462,9 @@ static void xeEnterCriticalSection(X_RTL_CRITICAL_SECTION* cs, uint32_t cur_thre
   if (rex::thread::atomic_inc(&cs->lock_count) != 0) {
     // Create a full waiter.
     REX_SYS_COUNT(rex::syscount::kCritSecWait, 1);
+    rex::system::waittrace::CritSec(kernel_memory()->HostToGuestVirtual(cs));  // PS4 port: wait_trace.h
     xeKeWaitForSingleObject(reinterpret_cast<void*>(cs), 8, 0, 0, nullptr);
+    rex::system::waittrace::CritSecDone();
   }
 
   assert_true(cs->owning_thread == 0);

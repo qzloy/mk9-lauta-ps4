@@ -1153,7 +1153,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
       pthread_attr_destroy(&attr);
       return false;
     }
-    if (params.initial_priority != 0) {
+    // PS4 port (2026-12-20): Orbis priorities run 256..767; SCHED_FIFO 1..2 starved threads in GTA IV's PS4 port
+    // (plastikman/gta4-ps4, ps4/HANDOFF-2026-11-02.md "thread priority starvation"). Keep the default there.
+    if (params.initial_priority != 0 && !REX_PLATFORM_PS4) {
       sched_param sched{};
       sched.sched_priority = params.initial_priority + 1;
       if (pthread_attr_setschedpolicy(&attr, SCHED_FIFO) != 0) {
@@ -1440,6 +1442,11 @@ class PosixCondition<Thread> : public PosixConditionBase {
   void set_priority(int new_priority) {
     WaitStarted();
     if (HandleGone()) return;
+#if REX_PLATFORM_PS4
+    // PS4 port (2026-12-20): a no-op, as in GTA IV's PS4 port (see the creation-time note above).
+    (void)new_priority;
+    return;
+#endif
     sched_param param{};
     param.sched_priority = new_priority;
     int result = pthread_setschedparam(thread_, SCHED_FIFO, &param);

@@ -1,0 +1,12 @@
+# Other PS4 ports checked for fixes to problems this port runs into: <owner/repo> <commit last read>.
+# tools/ps4/check-refs.sh lists the ones that changed since; docs/ps4/references.md says what each is for.
+OnlyMoisties/skate3-ps4 9bb8ec6b1638a7c05d58ff5a879c1f3586944bc8
+plastikman/gta4-ps4 fe33574edbd24fe7e5eec20fef76d079d03a5ee5
+mchughalex/skate3recomp 9d555f800e7de0ae807919cea44329e496c8384b
+iHaiDeeZ/ps4-kit 9c4db0d987978a6f8220df19c1b2b7f4ca25ffb1
+iHaiDeeZ/SMW 2e8c2adfac0675a960192336ca26249019eca489
+iHaiDeeZ/DolphinPS4 a88bb252c492a69dfc1a6cbed3b4adf18213de38
+fatzyk/nfsu2ps4 4e7d90ab6738608db8ea15caf7dd859e62488cb8
+sumadeumas/pso-plus-recomp 0d2c0a7e3887cad6049c1040a91e1299a0569e31
+iHaiDeeZ/OpenCE-PS4 dcf1b836085829999a004afef86bb3c45d361642
+CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory 0d74576c194205ddc664ddd783585891f99b9ab2

@@ -20,6 +20,7 @@ set(REXSYSTEM_SOURCES
     xsymboliclink.cpp
     xobject.cpp
     guest_park.cpp
+    wait_trace.cpp
     xmodule.cpp
     guest_path.cpp
 

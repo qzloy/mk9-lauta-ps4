@@ -16,6 +16,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/util/string_utils.h>  // For TranslateAnsiStringAddress
 #include <rex/system/xobject.h>
+#include <rex/system/wait_trace.h>
 #include <rex/system/guest_park.h>
 // #include <rex/kernel/xboxkrnl/private.h>  // TODO: JIT only
 #include <rex/system/xenumerator.h>
@@ -209,6 +210,7 @@ X_STATUS XObject::Wait(uint32_t wait_reason, uint32_t processor_mode, uint32_t a
                        uint64_t* opt_timeout) {
   ApplyGuestCoreLayoutAtWait();  // sa2-nx (2026-10-20)
   park::RestScope rest;          // mk9-nx (2026-11-07): guest_park.h
+  waittrace::Scope traced(waittrace::Kind::kObject, guest_object(), handle(), static_cast<uint32_t>(type()), 1);
   auto wait_handle = GetWaitHandle();
   if (!wait_handle) {
     // Object doesn't support waiting.
@@ -244,6 +246,8 @@ X_STATUS XObject::SignalAndWait(XObject* signal_object, XObject* wait_object, ui
                                 uint64_t* opt_timeout) {
   ApplyGuestCoreLayoutAtWait();  // sa2-nx (2026-10-20)
   park::RestScope rest;          // mk9-nx (2026-11-07): guest_park.h
+  waittrace::Scope traced(waittrace::Kind::kSignalAndWait, wait_object->guest_object(), wait_object->handle(),
+                          static_cast<uint32_t>(wait_object->type()), 1);
   auto timeout_ms = opt_timeout ? std::chrono::milliseconds(chrono::Clock::ScaleGuestDurationMillis(
                                       TimeoutTicksToMs(*opt_timeout)))
                                 : std::chrono::milliseconds::max();
@@ -273,6 +277,9 @@ X_STATUS XObject::WaitMultiple(uint32_t count, XObject** objects, uint32_t wait_
                                uint64_t* opt_timeout) {
   ApplyGuestCoreLayoutAtWait();  // sa2-nx (2026-10-20)
   park::RestScope rest;          // mk9-nx (2026-11-07): guest_park.h
+  waittrace::Scope traced(waittrace::Kind::kMultiple, count ? objects[0]->guest_object() : 0,
+                          count ? objects[0]->handle() : 0, count ? static_cast<uint32_t>(objects[0]->type()) : 0,
+                          count);
   std::vector<rex::thread::WaitHandle*> wait_handles(count);
   for (size_t i = 0; i < count; ++i) {
     wait_handles[i] = objects[i]->GetWaitHandle();
