@@ -499,7 +499,10 @@ X_STATUS XThread::Create() {
   RetainHandle();
 
   rex::thread::Thread::CreationParameters params;
-  params.stack_size = 16_MiB;  // Allocate a big host stack.
+  // PS4 port (2026-12-20): 16 MiB per guest thread ran the console out of flexible memory after ~20 threads
+  // ("CreateThread failed", C0000017, then a call through a null pointer). GTA IV's PS4 port uses 2 MiB; the
+  // PS4 pthread shim raises any stack to at least 4 MiB, so ask for that.
+  params.stack_size = REX_PLATFORM_PS4 ? 4_MiB : 16_MiB;  // Allocate a big host stack.
   params.create_suspended = true;
   thread_ = rex::thread::Thread::Create(params, [this]() {
     rex::initialize_seh_thread();
@@ -1496,7 +1499,7 @@ object_ref<XThread> XThread::Restore(KernelState* kernel_state, stream::ByteStre
 
     rex::thread::Thread::CreationParameters params;
     params.create_suspended = true;  // Not done restoring yet.
-    params.stack_size = 16_MiB;
+    params.stack_size = REX_PLATFORM_PS4 ? 4_MiB : 16_MiB;  // PS4: see XThread::Create
     thread->thread_ = rex::thread::Thread::Create(params, [thread, state]() {
       // Set thread ID override. This is used by logging.
       rex::thread::set_current_thread_id(thread->handle());

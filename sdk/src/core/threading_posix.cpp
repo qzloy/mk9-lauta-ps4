@@ -1249,6 +1249,13 @@ class PosixCondition<Thread> : public PosixConditionBase {
     }
 #else
     int created = pthread_create(&thread_, &attr, ThreadStartRoutine, start_data);
+#if REX_PLATFORM_PS4
+    if (created != 0) {  // mk9-lauta: say why (errno value) and the stack asked for
+      std::fprintf(stderr, "threads: pthread_create with a %zu KiB stack failed: %d\n", params.stack_size >> 10,
+                   created);
+      REXSYS_ERROR("[threads] pthread_create with a {} KiB stack failed: {}", params.stack_size >> 10, created);
+    }
+#endif
 #endif
     if (created != 0) {
       pthread_attr_destroy(&attr);
