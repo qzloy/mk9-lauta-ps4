@@ -9,6 +9,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 
@@ -997,8 +998,12 @@ bool GetResolveInfo(const RegisterFile& regs, const memory::Memory& memory,
                                                      rb_copy_dest_pitch.copy_dest_pitch, bpp_log2);
     }
   } else {
-    REXGPU_ERROR("Tried to resolve to format {}, which is not a ColorFormat",
-                 dest_format_info.name);
+    // mk9-lauta (PS4): MK9 does this every frame (9,405 lines in 15 minutes); log the first 4 only.
+    static std::atomic<uint32_t> not_color_logged{0};
+    if (not_color_logged.fetch_add(1, std::memory_order_relaxed) < 4) {
+      REXGPU_ERROR("Tried to resolve to format {}, which is not a ColorFormat",
+                   dest_format_info.name);
+    }
     copy_dest_extent_start = copy_dest_base_adjusted;
     copy_dest_extent_end = copy_dest_base_adjusted;
   }

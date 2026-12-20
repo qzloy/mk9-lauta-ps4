@@ -9,6 +9,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <utility>
@@ -913,6 +914,10 @@ void TextureCache::BindingInfoFromFetchConstant(const xenos::xe_gpu_texture_fetc
     case xenos::FetchConstantType::kInvalidTexture:
       if (REXCVAR_GET(gpu_allow_invalid_fetch_constants)) {
         break;
+      }
+      static std::atomic<uint32_t> invalid_logged{0};  // mk9-lauta (PS4): 409 lines in 15 minutes; first 8 only
+      if (invalid_logged.fetch_add(1, std::memory_order_relaxed) >= 8) {
+        return;
       }
       REXGPU_WARN(
           "Texture fetch constant ({:08X} {:08X} {:08X} {:08X} {:08X} {:08X}) "

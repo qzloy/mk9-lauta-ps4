@@ -579,7 +579,11 @@ uint8_t* RexGmPhysicalHost(uint8_t* raw) noexcept {
     return raw;
   }
   uint8_t* p = v.base + (offset - v.offset);
-  return __atomic_load_n(&g.access[PageIndex(p)], __ATOMIC_RELAXED) == REX_GM_WRITE ? p : raw;
+  // mk9-lauta (2026-12-20, build 15): read-only (watched) pages too. Keeping those in the raw view made the GPU's
+  // reads of the ring buffer and of watched data pull the chunk out of the guest's view and the guest pull it back:
+  // 4.7 million moves in 15 minutes of play (5,500 a second, around 0xFFCA0000), the game below full speed. A host
+  // write to a watched page now faults into the watch handlers, which invalidate and unprotect it as for the guest.
+  return __atomic_load_n(&g.access[PageIndex(p)], __ATOMIC_RELAXED) != REX_GM_NONE ? p : raw;
 }
 
 size_t RexGmCommittedBytes(void) { return g.committed; }
