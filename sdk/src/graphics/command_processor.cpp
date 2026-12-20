@@ -13,6 +13,8 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstring>
+#include <chrono>
+#include <string>
 #include <string_view>
 
 #include <fmt/format.h>
@@ -693,6 +695,27 @@ uint32_t CommandProcessor::ExecutePrimaryBuffer(uint32_t read_index, uint32_t wr
   return write_index;
 }
 
+namespace {
+// PS4 port (2026-12-20): the GPU read garbage after the first frame (an indirect buffer that did not parse, then a
+// WAIT_REG_MEM that never matched). Shows the words at a physical address and 4 KiB either side, to tell whether the
+// GPU and the game disagree on where 0xE0000000 memory is (the Xbox 360 puts that view 4 KiB into physical memory).
+std::string Ps4PhysWords(rex::memory::Memory* memory, uint32_t phys, int words) {
+  std::string out;
+  for (int shift = -1; shift <= 1; shift++) {
+    const uint32_t a = (phys & 0x1FFFFFFF) + uint32_t(shift * 0x1000);
+    if (a >= 0x20000000) continue;
+    const auto* p = memory->TranslatePhysical<const uint8_t*>(a);
+    out += fmt::format(" [{}{:X}]", shift < 0 ? "-" : shift > 0 ? "+" : "", shift ? 0x1000 : 0);
+    for (int i = 0; i < words; i++) {
+      uint32_t w;
+      std::memcpy(&w, p + i * 4, 4);
+      out += fmt::format(" {:08X}", rex::byte_swap(w));
+    }
+  }
+  return out;
+}
+}  // namespace
+
 void CommandProcessor::ExecuteIndirectBuffer(uint32_t ptr, uint32_t count) {
   SCOPE_profile_cpu_f("gpu");
 
@@ -703,6 +726,11 @@ void CommandProcessor::ExecuteIndirectBuffer(uint32_t ptr, uint32_t count) {
     if (!ExecutePacket(&reader)) {
       // Return up a level if we encounter a bad packet.
       REXGPU_ERROR("**** INDIRECT RINGBUFFER: Failed to execute packet.");
+      static int ps4_logged = 0;
+      if (ps4_logged++ < 4) {
+        REXGPU_ERROR("PS4: indirect buffer at {:08X}, {} words, failed at word {}:{}", ptr, count,
+                     (count * 4 - reader.read_count()) / 4, Ps4PhysWords(memory_, ptr, 8));
+      }
       assert_always();
       break;
     }
@@ -1050,6 +1078,8 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
   bool is_memory = (wait_info & 0x10) != 0;
 
   bool matched = false;
+  const auto ps4_wait_start = std::chrono::steady_clock::now();
+  bool ps4_logged_wait = false;
   do {
     uint32_t value = 0;
     if (is_memory) {
@@ -1088,6 +1118,15 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
       case 0x7:  // Always
         matched = true;
         break;
+    }
+    if (!matched && !ps4_logged_wait &&
+        std::chrono::steady_clock::now() - ps4_wait_start > std::chrono::seconds(2)) {
+      // PS4 port (2026-12-20): a wait that never ends (see Ps4PhysWords).
+      ps4_logged_wait = true;
+      REXGPU_ERROR("PS4: WAIT_REG_MEM waiting 2 s: {} {:08X}, function {}, reference {:08X}, mask {:08X}, value "
+                   "{:08X}, wait {:X}{}",
+                   is_memory ? "memory" : "register", poll_reg_addr, wait_info & 7, ref, mask, value, wait,
+                   is_memory ? Ps4PhysWords(memory_, poll_reg_addr & ~uint32_t(3), 2) : std::string());
     }
     if (!matched) {
       // Wait.
