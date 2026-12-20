@@ -14,6 +14,8 @@
 #                 1920x1080): the app draws it on its first frame (splash.rgba in the package); also sce_sys/pic0.png.
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
 #                 scaled to 1920x1080; a square picture is shown whole, centred on a dark ground made from it)
+#   PS4_PICTURES  default ~/mk9-pictures: your own pictures, used when the variables above are not set: icon.* for
+#                 PS4_ICON, splash.* for PS4_SPLASH and PS4_BACKGROUND (any of .png .jpg .jpeg .webp .avif)
 #
 # Packs the eboot with the port's own icon (app/icon.jpg: original art, no game artwork) through SMW's make-pkg.sh
 # (PkgTool, create-gp4), with the plain homebrew identity SMW's Vulkan eboot runs under (4.5 GiB of direct memory).
@@ -34,8 +36,22 @@ TITLE="${PS4_TITLE:-Mortal Kombat Komplete Edition (mk9-lauta)}"
 VERSION="${PS4_VERSION:-01.00}"
 LABEL="${PS4_LABEL:-MK9LAUTAPS4}"
 PKG_NAME="${PS4_PKG_NAME:-MK9-Lauta-PS4}"
-ICON="$(readlink -m "${PS4_ICON:-$REPO/app/icon.jpg}")"
+# Your own pictures (PS4_PICTURES) stand in for the variables you did not set.
+PICTURES="${PS4_PICTURES:-$HOME/mk9-pictures}"
+picture() {
+  local ext
+  for ext in png jpg jpeg webp avif PNG JPG JPEG WEBP AVIF; do
+    [ -f "$PICTURES/$1.$ext" ] && { echo "$PICTURES/$1.$ext"; return; }
+  done
+}
+MY_ICON="$(picture icon)"
+MY_SPLASH="$(picture splash)"
+: "${PS4_ICON:=${MY_ICON:-$REPO/app/icon.jpg}}"
+[ -n "${PS4_SPLASH:-}" ] || [ -z "$MY_SPLASH" ] || PS4_SPLASH="$MY_SPLASH"
+[ -n "${PS4_BACKGROUND:-}" ] || [ -z "$MY_SPLASH" ] || PS4_BACKGROUND="$MY_SPLASH"
+ICON="$(readlink -m "$PS4_ICON")"
 BACKGROUND="$(readlink -m "${PS4_BACKGROUND:-$ICON}")"
+echo "pictures: icon $ICON, background $BACKGROUND, splash ${PS4_SPLASH:-none}"
 [ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
 [ -f "$ICON" ] || { echo "missing icon picture $ICON" >&2; exit 1; }
 SPLASH="${PS4_SPLASH:+$(readlink -m "$PS4_SPLASH")}"
