@@ -30,6 +30,12 @@ them as read). The commits last read are in `tools/ps4/references.txt`.
 - **Overlapping copies** (skate3-ps4): musl's `memcpy` copies forward and corrupted Skate 3's image when
   applying its title update. Our SDK already uses `memmove` in all three places, and MK9 needs no title update.
 
+- Guest thread host stacks: 4 MiB on PS4, not 16 MiB (gta4-ps4 uses 2 MiB; SMW's shim raises any stack to 4 MiB).
+  16 MiB ran out of flexible memory after ~20 threads (01.13: CreateThread failed, C0000017).
+- Our own findings, for the record (01.15-01.18): host reads of watched physical pages through the guest's view
+  (no chunk ping-pong between views), threads waiting for SMW's overflow heap, at most 3 pipeline threads, and two
+  GPU-thread costs from the profile (a register lookup per write, type-0 runs one register at a time): 42 -> 60 fps.
+
 ## Still to try
 
 - **Physical memory views** (skate3-ps4, gta4-ps4): both map the same direct memory at several
