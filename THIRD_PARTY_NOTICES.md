@@ -29,6 +29,11 @@ tools) is copyright (c) 2026 machinebreak. Both are under the license of the fol
 | [SMW](https://github.com/iHaiDeeZ/SMW) (Super Mario Bros. Wonder Recomp's PS4 port) by BelmanteGu and ShiroKlein, with Crema's and Resonance's PS4 work | The PS4 build (2026-12-17, `docs/ps4/README.md`): `sdk/src/ui/vulkan/ps4_vk_wsi.cpp` is adapted from its `runtime/src/ps4/ps4_vk_wsi.cpp`; its toolchain (`toolchain/ps4-smw.cmake`, `ps4-love-style.cmake`, the `port/` runtime), its PS4 SDK (libc++ 21 sysroot, [Crema](https://github.com/iHaiDeeZ/Crema)'s RADV) and its `scripts/make-pkg.sh` are used from a checkout of it, not copied | MIT |
 | [libjuice](https://github.com/paullouisageneau/libjuice) 1.7.4 by Paul-Louis Ageneau | `app/thirdparty/libjuice`: ICE (STUN and TURN), the two players' direct UDP path for the online play, built into the PC executable | MPL-2.0 (`app/thirdparty/libjuice/LICENSE`) |
 
+The PS4 build also follows fixes found by two other ReXGlue ports to the PS4, written anew here (no code copied):
+[skate3-ps4](https://github.com/OnlyMoisties/skate3-ps4) by OnlyMoisties (the 0xE0000000 view's 4 KiB offset in the
+recompiled code, thread priorities) and [gta4-ps4](https://github.com/plastikman/gta4-ps4) by plastikman (thread
+priorities, the size of guest threads' host stacks). `docs/ps4/references.md` says what each one solved.
+
 The Horizon (Switch) layer added to `sdk/` is under the SDK's BSD-3-Clause license, and the changes in `shaders/`
 under XenosRecomp's MIT license, so they can be reused by other ports. The rest of this repository (`app/`, `tools/`,
 `docs/`, `patches/`) is GPL-3.0 (`LICENSE`).

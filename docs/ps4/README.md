@@ -219,6 +219,12 @@ Its logs go to `/data/rexps4smoke`.
 - [machinebreak/mk9-lauta](https://github.com/machinebreak/mk9-lauta) and its ReXGlue SDK, which this port builds on.
 - [SMW](https://github.com/iHaiDeeZ/SMW) (MIT): the PS4 toolchain, runtime, SDK release and packaging.
 - [Crema](https://github.com/iHaiDeeZ/Crema): Mesa's RADV on the PS4.
+- [skate3-ps4](https://github.com/OnlyMoisties/skate3-ps4) by OnlyMoisties: Skate 3 on the same ReXGlue SDK and RADV.
+  Its notes and SDK patch showed the 0xE0000000 view's 4 KiB offset the recompiled code must add, and the trouble
+  with ReXGlue's real-time thread priorities on Orbis.
+- [gta4-ps4](https://github.com/plastikman/gta4-ps4) by plastikman: GTA IV on ReXGlue for the PS4. Its day-by-day log
+  of hangs and fixes pointed to the same thread priorities, and to smaller host stacks for guest threads, which
+  fixed the out-of-memory crash when the game creates its threads.
 - [OpenOrbis](https://github.com/OpenOrbis) and [PacBrew](https://github.com/PacBrew): the homebrew toolchain.
 - [GoldHEN](https://github.com/GoldHEN/GoldHEN): the homebrew enabler.
 
