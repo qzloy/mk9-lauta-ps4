@@ -159,7 +159,7 @@ on a PC with Linux or with WSL on Windows, and you give it your own pictures. Th
 > developer: the code, fixes and guide were made with Claude Code and tested on a real PS4. Support is limited and
 > there may be rough edges. If you know PS4 homebrew, ReXGlue, Vulkan/RADV or the Xenos GPU and want to lend a hand,
 > issues and pull requests on [this fork](https://github.com/qzloy/mk9-lauta-ps4) are very welcome. Please don't ask
-> Lauta or Lauta's Discord for help with the PS4 version: it is not part of his project.
+> Lauta or Lauta's Discord for help with the PS4 version: it is not part of Lauta's project.
 
 **What works:** the menus, Story, fights and match after match, at a steady 60 FPS. **What's missing:** online play,
 the options screen (F2), the first-run screens and the updater. In the first fight after starting the game, the
