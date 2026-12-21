@@ -38,7 +38,8 @@
 > [!NOTE]
 > **Este fork agrega una versión para PS4** (consolas con GoldHEN), hecha a partir de tu propia copia del juego y con
 > tus propias imágenes para el ícono. No incluye archivos, código ni arte del juego: la compilás vos.
-> Las instrucciones (en inglés) están en **[docs/ps4/README.md](docs/ps4/README.md)**. Lo que sigue es el README del
+> El port a PS4 fue hecho con IA (vibecodeado con Claude), así que el soporte es limitado; la ayuda de quien pueda
+> aportar sus conocimientos es bienvenida. Las instrucciones (en inglés) están en **[docs/ps4/README.md](docs/ps4/README.md)**. Lo que sigue es el README del
 > proyecto original.
 
 ## ¿Qué es?

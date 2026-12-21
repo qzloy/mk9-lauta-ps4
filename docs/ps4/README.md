@@ -12,6 +12,11 @@ the SDK's emulated Xenos GPU on [Crema](https://github.com/iHaiDeeZ/Crema)'s RAD
   are clean.
 - The options screen, the first-run screens, online play and the updater are left out (`app/src/mk9_ps4_stubs.cpp`).
 
+> **About this port: it was vibecoded with [Claude](https://claude.ai).** The person who put it together is not a
+> console developer: the code, fixes and docs were written with Claude Code, and tested on a real PS4. Support is
+> limited, so expect rough edges. If you have the skills to help (PS4 homebrew, ReXGlue, Vulkan/RADV, the
+> Xenos GPU), issues and pull requests are very welcome.
+
 > **Never share what you build.** The eboot, the `.pkg`, the generated code (`app/generated`) and any eboot patch
 > hold code recompiled from your copy of the game. They are for your own console. Share this repository, not
 > your build.

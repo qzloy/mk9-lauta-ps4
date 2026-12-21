@@ -38,7 +38,8 @@
 > [!NOTE]
 > **This fork adds a PS4 build** for jailbroken consoles (GoldHEN), made from your own copy of the game, with
 > your own pictures for its icon. No game files, game code or artwork are included: you build it yourself.
-> See **[docs/ps4/README.md](docs/ps4/README.md)**. Everything below is the original project's README.
+> The PS4 port was vibecoded with Claude, so support is limited; help from anyone who can lend their skills is
+> welcome. See **[docs/ps4/README.md](docs/ps4/README.md)**. Everything below is the original project's README.
 
 ## What is it?
 
