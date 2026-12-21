@@ -14,6 +14,7 @@
 #                 1920x1080): the app draws it on its first frame (splash.rgba in the package); also sce_sys/pic0.png.
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
 #                 scaled to 1920x1080; a square picture is shown whole, centred on a dark ground made from it)
+#   PS4_PLAIN_TITLE, PS4_PLAIN_SUBTITLE  the plain text icon's two lines (default "MK9", "LAUTA · PS4")
 #   PS4_PICTURES  default ~/mk9-pictures: your own pictures, used when the variables above are not set: icon.* for
 #                 PS4_ICON, splash.* for PS4_SPLASH and PS4_BACKGROUND (any of .png .jpg .jpeg .avif)
 #
@@ -105,8 +106,12 @@ def plain(w, h):  # no picture of the player's own: plain text on a dark ground,
     im = Image.new("RGB", (w, h), (18, 18, 22))
     d = ImageDraw.Draw(im)
     big, small = font(h * 30 // 100), font(h * 8 // 100)
-    d.text((w // 2, h * 46 // 100), "MK9", font=big, fill=(236, 236, 240), anchor="mm")
-    d.text((w // 2, h * 72 // 100), "LAUTA  \u00b7  PS4", font=small, fill=(150, 150, 160), anchor="mm")
+    import os
+    title = os.environ.get("PS4_PLAIN_TITLE", "MK9")
+    sub = os.environ.get("PS4_PLAIN_SUBTITLE", "LAUTA  \u00b7  PS4")
+    big = font(h * 30 // 100 if len(title) <= 4 else h * 60 // 100 // max(len(title), 1))
+    d.text((w // 2, h * 46 // 100), title, font=big, fill=(236, 236, 240), anchor="mm")
+    d.text((w // 2, h * 72 // 100), sub, font=small, fill=(150, 150, 160), anchor="mm")
     return im
 
 icon = crop_to(load(icon_src), 1.0).resize((512, 512), Image.LANCZOS) if icon_src else plain(512, 512)
