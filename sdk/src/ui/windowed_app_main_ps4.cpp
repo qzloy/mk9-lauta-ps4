@@ -6,6 +6,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 
+#include <unistd.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -128,7 +129,8 @@ int main(int argc, char* argv[]) {
       REXLOG_ERROR("PS4: app initialization failed");
     } else {
       REX_PS4_TRACE("main: app initialized, main loop");
-      if (ps4_sampler_start) {
+      // mk9-lauta: the profiler (samples.log) only when the file /data/mk9-lauta/profile exists.
+      if (ps4_sampler_start && access(REX_PS4_DATA_DIR "/profile", F_OK) == 0) {
         ps4_sampler_start();
       }
     }
