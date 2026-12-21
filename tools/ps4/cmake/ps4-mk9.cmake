@@ -1,4 +1,4 @@
-# mk9-lauta (2026-12-17): PS4 toolchain (docs/ps4/building.md).
+# mk9-lauta (2026-12-17): PS4 toolchain (docs/ps4/README.md).
 #
 # SMW's PS4 toolchain (github.com/iHaiDeeZ/SMW, MIT), used as it is from a checkout of it: PacBrew's OpenOrbis (CRT,
 # musl C library, libkernel and Sce* stubs, create-fself, PkgTool) with clang 21 and libc++ 21 (toolchain/
@@ -14,7 +14,7 @@ foreach(_v OPENORBIS PS4_SDK PS4_SMW)
         set(${_v} $ENV{${_v}})
     endif()
     if(NOT DEFINED ${_v})
-        message(FATAL_ERROR "PS4: ${_v} is not set (docs/ps4/building.md; . ~/ps4tc/env.sh)")
+        message(FATAL_ERROR "PS4: ${_v} is not set (docs/ps4/README.md; . ~/ps4tc/env.sh)")
     endif()
 endforeach()
 if(NOT EXISTS "${PS4_SMW}/toolchain/ps4-smw.cmake")

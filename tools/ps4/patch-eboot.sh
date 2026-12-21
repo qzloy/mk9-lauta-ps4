@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mk9-lauta (2026-12-18): update the game's eboot from a small binary patch instead of building it (docs/ps4/building.md).
+# mk9-lauta (2026-12-18): update the game's eboot from a small binary patch instead of building it (docs/ps4/README.md).
 #
 #   tools/ps4/patch-eboot.sh <mk9-eboot_FROM_TO.xd3> [version XX.YY]
 #

@@ -533,7 +533,7 @@ else()
 endif()
 
 # --- PS4 (mk9-lauta, 2026-12-17) ------------------------------------------------------------------------------------
-# Configure with tools/ps4/cmake/ps4-mk9.cmake (docs/ps4/building.md):
+# Configure with tools/ps4/cmake/ps4-mk9.cmake (docs/ps4/README.md):
 #   . ~/ps4tc/env.sh
 #   cmake -S app -B out/ps4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=tools/ps4/cmake/ps4-mk9.cmake
 #         -DREXGLUE_ENABLE_TRACY=OFF

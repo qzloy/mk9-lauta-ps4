@@ -35,6 +35,12 @@
 
 </div>
 
+> [!NOTE]
+> **Este fork agrega una versión para PS4** (consolas con GoldHEN), hecha a partir de tu propia copia del juego y con
+> tus propias imágenes para el ícono. No incluye archivos, código ni arte del juego: la compilás vos.
+> Las instrucciones (en inglés) están en **[docs/ps4/README.md](docs/ps4/README.md)**. Lo que sigue es el README del
+> proyecto original.
+
 ## ¿Qué es?
 
 **MK9 by Lauta** es el Mortal Kombat Komplete Edition de Xbox 360 funcionando de forma nativa en Windows (y en Linux,

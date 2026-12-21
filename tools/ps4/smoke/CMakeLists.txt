@@ -1,4 +1,4 @@
-# mk9-lauta (2026-12-17): PS4 smoke test of the ReXGlue SDK, without the game (docs/ps4/building.md).
+# mk9-lauta (2026-12-17): PS4 smoke test of the ReXGlue SDK, without the game (docs/ps4/README.md).
 #
 # Shows that the SDK's PS4 back ends work on a console before the game is involved: VideoOut + Crema's RADV through the
 # SDK's Vulkan presenter (an ImGui window), the DualShock 4 through the SDK's input driver (its state on screen), and

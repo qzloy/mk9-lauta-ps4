@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mk9-lauta (2026-12-17): PS4 fake-PKG from an eboot.bin (docs/ps4/building.md).
+# mk9-lauta (2026-12-17): PS4 fake-PKG from an eboot.bin (docs/ps4/README.md).
 #
 #   tools/ps4/make-pkg.sh <eboot.bin> [out-dir]
 #
@@ -8,8 +8,8 @@
 #   PS4_VERSION   default 01.00 (XX.YY)
 #   PS4_LABEL     default MK9LAUTAPS4 (content label, 16 characters at most, A-Z and 0-9)
 #   PS4_PKG_NAME  default MK9-Lauta-PS4: the package is written as <PS4_PKG_NAME>_v<PS4_VERSION>.pkg
-#   PS4_ICON      default app/icon.jpg: your own picture for the icon (PNG, JPEG...; any size and shape: the
-#                 middle square is cropped and scaled to 512x512)
+#   PS4_ICON      your own picture for the icon (PNG, JPEG...; any size and shape: the middle square is cropped
+#                 and scaled to 512x512). Without one (here or in PS4_PICTURES) the package gets a plain text icon.
 #   PS4_SPLASH    optional: the picture shown full screen while the game starts (cropped to 16:9 and scaled to
 #                 1920x1080): the app draws it on its first frame (splash.rgba in the package); also sce_sys/pic0.png.
 #   PS4_BACKGROUND  default PS4_ICON: the picture shown behind the icon while the app is selected (cropped to 16:9 and
@@ -17,9 +17,9 @@
 #   PS4_PICTURES  default ~/mk9-pictures: your own pictures, used when the variables above are not set: icon.* for
 #                 PS4_ICON, splash.* for PS4_SPLASH and PS4_BACKGROUND (any of .png .jpg .jpeg .avif)
 #
-# Packs the eboot with the port's own icon (app/icon.jpg: original art, no game artwork) through SMW's make-pkg.sh
+# Packs the eboot with your own pictures (or plain text ones drawn here: no artwork is shipped) through SMW's make-pkg.sh
 # (PkgTool, create-gp4), with the plain homebrew identity SMW's Vulkan eboot runs under (4.5 GiB of direct memory).
-# The game's files are NOT in the package: they go to the console's /data/mk9-lauta over FTP (docs/ps4/building.md).
+# The game's files are NOT in the package: they go to the console's /data/mk9-lauta over FTP (docs/ps4/README.md).
 #
 # The eboot of the game holds code recompiled from YOUR copy of the game: the package is for your own console. Never
 # share it.
@@ -41,22 +41,29 @@ PICTURES="${PS4_PICTURES:-$HOME/mk9-pictures}"
 picture() {
   local ext
   for ext in png jpg jpeg avif PNG JPG JPEG AVIF; do
-    [ -f "$PICTURES/$1.$ext" ] && { echo "$PICTURES/$1.$ext"; return; }
+    [ -f "$PICTURES/$1.$ext" ] && { echo "$PICTURES/$1.$ext"; return 0; }
   done
+  return 0
 }
 MY_ICON="$(picture icon)"
 MY_SPLASH="$(picture splash)"
-: "${PS4_ICON:=${MY_ICON:-$REPO/app/icon.jpg}}"
+: "${PS4_ICON:=${MY_ICON:-}}"
 [ -n "${PS4_SPLASH:-}" ] || [ -z "$MY_SPLASH" ] || PS4_SPLASH="$MY_SPLASH"
 [ -n "${PS4_BACKGROUND:-}" ] || [ -z "$MY_SPLASH" ] || PS4_BACKGROUND="$MY_SPLASH"
-ICON="$(readlink -m "$PS4_ICON")"
-BACKGROUND="$(readlink -m "${PS4_BACKGROUND:-$ICON}")"
-echo "pictures: icon $ICON, background $BACKGROUND, splash ${PS4_SPLASH:-none}"
+ICON="${PS4_ICON:+$(readlink -m "$PS4_ICON")}"
+BACKGROUND="${PS4_BACKGROUND:+$(readlink -m "$PS4_BACKGROUND")}"
+BACKGROUND="${BACKGROUND:-$ICON}"
+echo "pictures: icon ${ICON:-plain text}, background ${BACKGROUND:-plain text}, splash ${PS4_SPLASH:-none}"
+if [ -z "$ICON" ]; then
+  echo "note: no icon of your own, so the package gets a plain text one. Put your pictures in $PICTURES" >&2
+  echo "      (icon.png or .jpg for the icon, splash.png or .jpg for the start screen and background): see" >&2
+  echo "      docs/ps4/README.md, \"Your own pictures\"." >&2
+fi
 [ -f "$EBOOT" ] || { echo "missing $EBOOT" >&2; exit 1; }
-[ -f "$ICON" ] || { echo "missing icon picture $ICON" >&2; exit 1; }
+[ -z "$ICON" ] || [ -f "$ICON" ] || { echo "missing icon picture $ICON" >&2; exit 1; }
 SPLASH="${PS4_SPLASH:+$(readlink -m "$PS4_SPLASH")}"
 [ -z "$SPLASH" ] || [ -f "$SPLASH" ] || { echo "missing splash picture $SPLASH" >&2; exit 1; }
-[ -f "$BACKGROUND" ] || { echo "missing background picture $BACKGROUND" >&2; exit 1; }
+[ -z "$BACKGROUND" ] || [ -f "$BACKGROUND" ] || { echo "missing background picture $BACKGROUND" >&2; exit 1; }
 
 mkdir -p "$OUT"
 STAGE="$(mktemp -d)"
@@ -80,11 +87,35 @@ def crop_to(im, ratio):  # the middle of the picture at width/height = ratio
 def load(path):
     return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
 
-icon = crop_to(load(icon_src), 1.0).resize((512, 512), Image.LANCZOS)
+def font(size):
+    from PIL import ImageFont
+    for name in ("DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                 "LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    try:
+        return ImageFont.load_default(size=size)  # Pillow 10.1+
+    except TypeError:
+        return ImageFont.load_default()
+
+def plain(w, h):  # no picture of the player's own: plain text on a dark ground, no artwork
+    from PIL import ImageDraw
+    im = Image.new("RGB", (w, h), (18, 18, 22))
+    d = ImageDraw.Draw(im)
+    big, small = font(h * 30 // 100), font(h * 8 // 100)
+    d.text((w // 2, h * 46 // 100), "MK9", font=big, fill=(236, 236, 240), anchor="mm")
+    d.text((w // 2, h * 72 // 100), "LAUTA  \u00b7  PS4", font=small, fill=(150, 150, 160), anchor="mm")
+    return im
+
+icon = crop_to(load(icon_src), 1.0).resize((512, 512), Image.LANCZOS) if icon_src else plain(512, 512)
 icon.save(f"{out}/icon0.png")
 
-bg = load(bg_src)
-if bg.width / bg.height >= 1.5:  # wide enough: fill the screen
+bg = load(bg_src) if bg_src else None
+if bg is None:
+    pic = plain(1920, 1080)
+elif bg.width / bg.height >= 1.5:  # wide enough: fill the screen
     pic = crop_to(bg, 16 / 9).resize((1920, 1080), Image.LANCZOS)
 else:  # square or tall: shown whole, on a blurred, darkened fill of itself
     pic = crop_to(bg, 16 / 9).resize((1920, 1080), Image.LANCZOS).filter(ImageFilter.GaussianBlur(40))
@@ -93,7 +124,7 @@ else:  # square or tall: shown whole, on a blurred, darkened fill of itself
     whole.thumbnail((1000, 1000), Image.LANCZOS)
     pic.paste(whole, ((1920 - whole.width) // 2, (1080 - whole.height) // 2))
 pic.save(f"{out}/pic1.png")
-print(f"icon {icon_src} -> icon0.png 512x512, background {bg_src} -> pic1.png 1920x1080")
+print(f"icon {icon_src or 'plain text'} -> icon0.png 512x512, background {bg_src or 'plain text'} -> pic1.png 1920x1080")
 if splash_src:
     splash = crop_to(load(splash_src), 16 / 9).resize((1920, 1080), Image.LANCZOS)
     splash.save(f"{out}/pic0.png")

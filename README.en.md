@@ -35,6 +35,11 @@
 
 </div>
 
+> [!NOTE]
+> **This fork adds a PS4 build** for jailbroken consoles (GoldHEN), made from your own copy of the game, with
+> your own pictures for its icon. No game files, game code or artwork are included: you build it yourself.
+> See **[docs/ps4/README.md](docs/ps4/README.md)**. Everything below is the original project's README.
+
 ## What is it?
 
 **MK9 by Lauta** is the Xbox 360 release of Mortal Kombat Komplete Edition running natively on Windows (and on Linux,
