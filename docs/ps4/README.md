@@ -5,15 +5,17 @@ Komplete Edition for the Xbox 360**: the game's code is recompiled from your `de
 game's files are copied to the console. This repository has no game code, no game files and no artwork. You
 bring all three.
 
-**State (2026-12-21): playable.** On a base PS4 it boots to the menus and runs fights at a steady 60 fps, through
+**State (2026-12-21): playable.** Tested on a PS4 Pro on firmware 14.02 with GoldHEN: almost everything tested works,
+the game's menus (Options and the pause menu included), Story and fight after fight at a steady 60 fps, through
 the SDK's emulated Xenos GPU on [Crema](https://github.com/iHaiDeeZ/Crema)'s RADV. Known issues:
 
 - At the first fight after a start, the picture can glitch for a few seconds while shaders are compiled. Later fights
   are clean.
-- The options screen, the first-run screens, online play and the updater are left out (`app/src/mk9_ps4_stubs.cpp`).
+- Online play and the PC-only extras (the F1 and F2 windows, the first-run installer, the updater) are left out
+  (`app/src/mk9_ps4_stubs.cpp`). The game's own menus, Options included, work.
 
 > **About this port: it was vibecoded with [Claude](https://claude.ai).** The person who put it together is not a
-> console developer: the code, fixes and docs were written with Claude Code, and tested on a real PS4. Support is
+> console developer: the code, fixes and docs were written with Claude Code, and tested on a real PS4 Pro. Support is
 > limited, so expect rough edges. If you have the skills to help (PS4 homebrew, ReXGlue, Vulkan/RADV, the
 > Xenos GPU), issues and pull requests are very welcome.
 
@@ -24,7 +26,8 @@ the SDK's emulated Xenos GPU on [Crema](https://github.com/iHaiDeeZ/Crema)'s RAD
 ## What you need
 
 - Your own Xbox 360 disc of Mortal Kombat Komplete Edition, as an ISO (dumped from the disc you own).
-- A PS4 on a firmware GoldHEN supports, with GoldHEN running and its FTP server on.
+- A PS4 or PS4 Pro on a firmware GoldHEN supports (tested: PS4 Pro, 14.02), with GoldHEN running and its FTP
+  server on.
 - Linux, or WSL 2 on Windows (Ubuntu 24.04 tested), with about 60 GB free and 16 GB of RAM or more. Building the
   game takes hours on a small machine.
 - Optionally, two pictures of your own for the home screen (see "Your own pictures").

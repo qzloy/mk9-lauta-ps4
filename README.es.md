@@ -152,23 +152,24 @@ Cómo reportar y qué se sabe: [guía de la beta](docs/android/probadores.md).
 ## PS4
 
 Este fork agrega una versión para **PS4 con GoldHEN**: el mismo juego, recompilado para la consola, con el mando
-DualShock 4 y a 60 FPS en una PS4 común. No hay nada para descargar: **la compilás vos**, desde tu propia copia del
+DualShock 4 y a 60 FPS (probado en una PS4 Pro con firmware 14.02 y GoldHEN). No hay nada para descargar: **la compilás vos**, desde tu propia copia del
 juego, en una PC con Linux o con WSL en Windows, y le ponés tus propias imágenes. Así nadie comparte código del juego.
 
 > [!WARNING]
 > **El port a PS4 está vibecodeado con [Claude](https://claude.ai).** Quien lo armó no es desarrollador de consolas: el
-> código, los arreglos y la guía se hicieron con Claude Code y se probaron en una PS4 real. El soporte es limitado y
+> código, los arreglos y la guía se hicieron con Claude Code y se probaron en una PS4 Pro real. El soporte es limitado y
 > puede haber detalles sin pulir. Si sabés de homebrew de PS4, ReXGlue, Vulkan/RADV o de la GPU Xenos y querés dar una
 > mano, los issues y los pull requests en [este fork](https://github.com/qzloy/mk9-lauta-ps4) son más que bienvenidos.
 > No le pidas ayuda con la PS4 a Lauta ni en su Discord: no es parte de su proyecto.
 
-**Qué anda:** los menús, la Historia, las peleas y varias peleas seguidas, a 60 FPS estables. **Qué falta:** el online,
-la pantalla de opciones (F2), los primeros pasos y el actualizador. En la primera pelea después de abrir el juego la
+**Qué anda:** casi todo lo que se probó: los menús del juego (con Opciones y el menú de pausa), la Historia, las
+peleas y varias peleas seguidas, a 60 FPS estables. **Lo que no está en PS4:** el online y los agregados propios de PC
+(las ventanas F1 y F2, el instalador de la primera vez y el actualizador). En la primera pelea después de abrir el juego la
 imagen puede fallar unos segundos mientras se compilan los shaders; las siguientes se ven bien.
 
 | | Lo que necesitás |
 |---|---|
-| **Consola** | Una PS4 con un firmware compatible con GoldHEN, con GoldHEN y su servidor FTP activos |
+| **Consola** | Una PS4 o PS4 Pro con un firmware compatible con GoldHEN, con GoldHEN y su servidor FTP activos (probado: PS4 Pro, 14.02) |
 | **PC** | Linux de 64 bits, o Windows 10/11 con WSL 2 (probado en Ubuntu 24.04); 16 GB de RAM o más y unos 60 GB libres |
 | **Juego** | Tu copia de Mortal Kombat Komplete Edition de Xbox 360, en `.iso` (versión europea) |
 | **Tiempo** | La compilación del juego tarda horas en una PC modesta (una sola vez) |
